@@ -200,6 +200,15 @@ export const useGameActions = ({
     [dispatch],
   );
 
+  const startCustomMap = useCallback(
+    (layout: number[][]) => {
+      playSFX('click');
+      dispatch({ type: 'uiAction', action: { type: 'startCustomMap', layout } });
+      dispatch({ type: 'resetEngine' });
+    },
+    [dispatch, playSFX],
+  );
+
   const removeEffect = useCallback(
     (id: string) => {
       dispatch({ type: 'removeEffect', effectId: id });
@@ -271,5 +280,6 @@ export const useGameActions = ({
     startRogueliteRun,
     nextRoguePhase,
     setCustomMapLayout,
+    startCustomMap,
   };
 };

@@ -52,6 +52,7 @@ export interface GameContextProps {
   startRogueliteRun: (seed: string) => void;
   nextRoguePhase: (seed: string, layout?: number[][]) => void;
   setCustomMapLayout: (layout: number[][]) => void;
+  startCustomMap: (layout: number[][]) => void;
   gameSpeed: number;
   setGameSpeed: (speed: number) => void;
   renderStateRef: MutableRefObject<RenderState>;
