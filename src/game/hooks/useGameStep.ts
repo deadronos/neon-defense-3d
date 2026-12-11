@@ -7,15 +7,15 @@ import type { EngineCache } from '../engine/step';
 import type { EngineVector2 } from '../engine/types';
 import { syncRenderState } from '../renderStateUtils';
 import type { RenderStateStoreState } from '../stores/renderStateStore';
-import type { RuntimeStoreState } from '../stores/runtimeStore';
+import type { RuntimeAction, RuntimeState } from '../stores/runtimeReducer';
 import type { buildEnemyTypeMap } from '../transforms';
 
 type PlaySfx = (id: string) => void;
 
 interface UseGameStepParams {
-  getRuntime: () => RuntimeStoreState['runtime'];
+  getRuntime: () => RuntimeState;
   renderStateRef: RenderStateStoreState['renderStateRef'];
-  dispatch: RuntimeStoreState['dispatch'];
+  dispatch: (action: RuntimeAction) => void;
   enginePathWaypoints: readonly EngineVector2[];
   enemyTypeMap: ReturnType<typeof buildEnemyTypeMap>;
   playSFX: PlaySfx;

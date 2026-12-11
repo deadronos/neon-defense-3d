@@ -1,13 +1,14 @@
 import { useEffect } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 
 import { MAP_HEIGHT, MAP_WIDTH } from '../constants';
 
-import { useGameUi } from './gameContexts';
+import { useGameCallbacks, useUiSelector } from './gameContexts';
 import { generateProceduralMap } from './wfc/generateMap';
 import { wfcClient } from './wfc/WFCClient';
 
 export const RogueliteManager = () => {
-  const { gameState, nextRoguePhase, setCustomMapLayout } = useGameUi();
+  const { nextRoguePhase, setCustomMapLayout } = useGameCallbacks();
   const {
     gameMode,
     gameStatus,
@@ -16,7 +17,17 @@ export const RogueliteManager = () => {
     customMapSeed,
     customMapLayout,
     sessionNonce,
-  } = gameState;
+  } = useUiSelector(
+    useShallow((state) => ({
+      gameMode: state.ui.gameMode,
+      gameStatus: state.ui.gameStatus,
+      roguePhase: state.ui.roguePhase,
+      roguePhaseCompleted: state.ui.roguePhaseCompleted,
+      customMapSeed: state.ui.customMapSeed,
+      customMapLayout: state.ui.customMapLayout,
+      sessionNonce: state.ui.sessionNonce,
+    })),
+  );
 
   useEffect(() => {
     if (gameMode !== 'ROGUELITE' || gameStatus !== 'playing') return;

@@ -2,13 +2,14 @@ import { useFrame } from '@react-three/fiber';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 
-import { useGameUi, useRenderState } from '../gameContexts';
+import { useGameSpeed, useRenderState, useUiSelector } from '../gameContexts';
 
 import { ensureInstanceColor, TEMP_COLOR } from './instancing/instancedUtils';
 import { ParticlePool } from './instancing/ParticlePool';
 
 export const InstancedTrails: React.FC = () => {
-  const { gameState, gameSpeed } = useGameUi();
+  const gameStatus = useUiSelector((state) => state.ui.gameStatus);
+  const gameSpeed = useGameSpeed();
   const renderStateRef = useRenderState();
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const count = 10000;
@@ -29,7 +30,7 @@ export const InstancedTrails: React.FC = () => {
   }, [count]);
 
   useFrame((state, delta) => {
-    if (!meshRef.current || gameState.gameStatus !== 'playing' || gameSpeed === 0) return;
+    if (!meshRef.current || gameStatus !== 'playing' || gameSpeed === 0) return;
 
     const now = state.clock.elapsedTime;
     const lastSpawnByEnemyId = lastSpawnByEnemyIdRef.current;

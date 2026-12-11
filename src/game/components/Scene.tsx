@@ -4,7 +4,7 @@ import React from 'react';
 import * as THREE from 'three';
 
 import { MAP_WIDTH, MAP_HEIGHT, TILE_SIZE } from '../../constants';
-import { useGameUi } from '../gameContexts';
+import { useGameCallbacks, useUiSelector } from '../gameContexts';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { RogueliteManager } from '../RogueliteManager';
 import { StarField } from '../StarField';
@@ -20,9 +20,10 @@ import { InstancedTrails } from './Trails';
 import { World } from './World';
 
 export const SceneContent = () => {
-  const { removeEffect, gameState } = useGameUi();
+  const { removeEffect } = useGameCallbacks();
+  const graphicsQuality = useUiSelector((state) => state.ui.graphicsQuality);
   const reducedMotion = usePrefersReducedMotion();
-  const isHigh = gameState.graphicsQuality === 'high';
+  const isHigh = graphicsQuality === 'high';
   const chromaticOffset = React.useMemo(() => new THREE.Vector2(0.002, 0.002), []);
 
   const offsetX = (-MAP_WIDTH * TILE_SIZE) / 2 + TILE_SIZE / 2;
