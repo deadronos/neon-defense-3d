@@ -9,6 +9,7 @@ interface TopBarProps {
   location?: string;
   seed?: string | null;
   lives: number;
+  maxLives?: number;
   money: number;
   wave: number;
   waveState: WaveState | null;
@@ -23,6 +24,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   location,
   seed,
   lives,
+  maxLives = MAX_LIVES,
   money,
   wave,
   waveState,
@@ -42,7 +44,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             <span
               className={`text-xl sm:text-2xl font-bold font-mono ${lives < 10 ? 'text-red-500 motion-safe:animate-pulse' : 'text-white'}`}
             >
-              {Math.round((lives / MAX_LIVES) * 100)}%
+              {Math.round((lives / maxLives) * 100)}%
             </span>
           </div>
         </div>

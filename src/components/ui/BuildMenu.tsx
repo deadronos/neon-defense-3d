@@ -9,6 +9,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { cn } from '@/lib/utils';
 
 import { TOWER_CONFIGS } from '../../constants';
+import type { MetaUpgradeLevels } from '../../game/metaProgression';
 import { getTowerStats } from '../../game/utils';
 import { TowerType } from '../../types';
 import type { UpgradeType } from '../../types';
@@ -34,6 +35,7 @@ interface BuildMenuProps {
   onSelectTower: (type: TowerType | null) => void;
   money: number;
   upgrades: { [key in UpgradeType]?: number };
+  metaUpgrades?: MetaUpgradeLevels;
 }
 
 export const BuildMenu: React.FC<BuildMenuProps> = ({
@@ -41,6 +43,7 @@ export const BuildMenu: React.FC<BuildMenuProps> = ({
   onSelectTower,
   money,
   upgrades,
+  metaUpgrades,
 }) => {
   return (
     <TooltipProvider>
@@ -56,7 +59,7 @@ export const BuildMenu: React.FC<BuildMenuProps> = ({
                 const actionLabel = `${isSelected ? 'Deselect' : 'Select'} ${config.name}`;
 
                 // Display base stats, assume level 1 and active upgrades
-                const stats = getTowerStats(type, 1, { upgrades });
+                const stats = getTowerStats(type, 1, { upgrades, metaUpgrades });
 
                 return (
                   <Tooltip key={type}>

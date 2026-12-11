@@ -1,4 +1,5 @@
 import type { ActiveSynergy, TargetingMode } from '../../types';
+import type { MetaUpgradeLevels } from '../metaProgression';
 
 import type { EngineEvent } from './events';
 
@@ -104,6 +105,7 @@ export interface EngineTickContext {
   nowMs: number;
   rng: () => number;
   upgrades?: { [key: string]: number };
+  metaUpgrades?: MetaUpgradeLevels;
 }
 
 export interface EngineTickResult {

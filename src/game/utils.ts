@@ -2,6 +2,9 @@ import { TOWER_CONFIGS } from '../constants';
 import type { ActiveSynergy, TowerType } from '../types';
 import { SynergyType, UpgradeType } from '../types';
 
+import { getMetaBonuses } from './metaProgression';
+import type { MetaUpgradeLevels } from './metaProgression';
+
 export const MAX_RESEARCH_LEVEL = 10;
 export const getResearchCost = (level: number) => 1 + (level * (level + 1)) / 2;
 const getTowerUpgradeCost = (baseCost: number, level: number) =>
@@ -33,13 +36,20 @@ export const calculateTowerRefundValue = (type: TowerType, level: number) =>
 export const getTowerStats = (
   type: TowerType,
   level: number,
-  context: { upgrades?: { [key in UpgradeType]?: number }; activeSynergies?: ActiveSynergy[] } = {},
+  context: {
+    upgrades?: { [key in UpgradeType]?: number };
+    metaUpgrades?: MetaUpgradeLevels;
+    activeSynergies?: ActiveSynergy[];
+  } = {},
 ) => {
   const base = TOWER_CONFIGS[type];
-  const { upgrades = {}, activeSynergies = [] } = context;
+  const { upgrades = {}, metaUpgrades, activeSynergies = [] } = context;
+  const metaBonuses = getMetaBonuses(metaUpgrades);
 
-  let dmgMult = 1 + (upgrades[UpgradeType.GLOBAL_DAMAGE] ?? 0) * 0.05;
-  let rangeMult = 1 + (upgrades[UpgradeType.GLOBAL_RANGE] ?? 0) * 0.05;
+  let dmgMult =
+    1 + (upgrades[UpgradeType.GLOBAL_DAMAGE] ?? 0) * 0.05 + metaBonuses.damageMultiplierBonus;
+  let rangeMult =
+    1 + (upgrades[UpgradeType.GLOBAL_RANGE] ?? 0) * 0.05 + metaBonuses.rangeMultiplierBonus;
   let fireRateMult = 1.0;
 
   // Apply Synergies

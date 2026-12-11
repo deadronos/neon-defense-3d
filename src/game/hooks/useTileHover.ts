@@ -21,6 +21,7 @@ type Tile = { x: number; z: number; type: TileType };
 export const useTileHover = () => {
   const {
     upgrades,
+    metaUpgrades,
     placeTower,
     isValidPlacement,
     selectedTower,
@@ -32,8 +33,8 @@ export const useTileHover = () => {
   const previewRef = useRef<THREE.Group>(null);
   const rangeRef = useRef<THREE.Mesh>(null);
   const range = useMemo(
-    () => (selectedTower ? getTowerStats(selectedTower, 1, { upgrades }).range : 0),
-    [selectedTower, upgrades],
+    () => (selectedTower ? getTowerStats(selectedTower, 1, { upgrades, metaUpgrades }).range : 0),
+    [selectedTower, upgrades, metaUpgrades],
   );
   const hoverMeshRef = useRef<THREE.Mesh>(null);
   const invalidMarkerRef = useRef<THREE.Group>(null);

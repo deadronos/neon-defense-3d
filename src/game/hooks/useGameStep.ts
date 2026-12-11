@@ -5,6 +5,7 @@ import { UpgradeType } from '../../types';
 import { stepEngine } from '../engine/step';
 import type { EngineCache } from '../engine/step';
 import type { EngineVector2 } from '../engine/types';
+import { getMetaBonuses } from '../metaProgression';
 import { syncRenderState } from '../renderStateUtils';
 import type { RenderStateStoreState } from '../stores/renderStateStore';
 import type { RuntimeAction, RuntimeState } from '../stores/runtimeReducer';
@@ -59,7 +60,8 @@ export const useGameStep = ({
       const deltaMs = deltaSeconds * 1000;
       const nowMs = nowSeconds * 1000;
       const greedLevel = snapshot.ui.upgrades[UpgradeType.GLOBAL_GREED] ?? 0;
-      const greedMultiplier = 1 + greedLevel * 0.05;
+      const metaBonuses = getMetaBonuses(ui.metaProgression.upgrades);
+      const greedMultiplier = 1 + greedLevel * 0.05 + metaBonuses.economyMultiplierBonus;
 
       const result = stepEngine(
         snapshot.engine,
@@ -69,6 +71,7 @@ export const useGameStep = ({
           tileSize: TILE_SIZE,
           greedMultiplier,
           upgrades: ui.upgrades,
+          metaUpgrades: ui.metaProgression.upgrades,
           roguePhase: ui.gameMode === 'ROGUELITE' ? ui.roguePhase : undefined,
         },
         engineCacheRef.current,

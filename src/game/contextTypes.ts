@@ -15,6 +15,7 @@ import type {
   WaveState,
 } from '../types';
 
+import type { MetaUpgradeId, MetaUpgradeLevels } from './metaProgression';
 import type { SaveV1 } from './persistence';
 import type { RenderState } from './renderStateUtils';
 
@@ -42,6 +43,8 @@ export interface GameContextProps {
   pathWaypoints: Vector2[];
   startNextSector: () => void;
   purchaseUpgrade: (type: UpgradeType, cost: number) => void;
+  purchaseMetaUpgrade: (type: MetaUpgradeId) => void;
+  refundMetaUpgrades: () => void;
   setGraphicsQuality: (quality: GraphicsQuality) => void;
   resetCheckpoint: () => { ok: boolean; error?: string };
   factoryReset: () => void;
@@ -76,6 +79,7 @@ export interface RenderStateContextProps {
 
 export interface WorldContextProps {
   upgrades?: GameState['upgrades'];
+  metaUpgrades?: MetaUpgradeLevels;
   mapGrid: TileType[][];
   currentMapIndex: number;
   placeTower: (x: number, z: number, type: TowerType) => void;
