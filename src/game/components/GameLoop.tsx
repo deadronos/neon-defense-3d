@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
 
-import { useGameUi, useRenderState } from '../gameContexts';
+import { useGameCallbacks, useGameSpeed, useRenderState, useUiSelector } from '../gameContexts';
 
 const FIXED_STEP = 1 / 60;
 const MAX_FRAME_TIME = 0.25;
@@ -10,14 +10,15 @@ const MAX_FRAME_TIME = 0.25;
  * Component that hooks into the render loop to handle game logic updates.
  */
 export const GameLoopBridge = () => {
-  const { gameState, gameSpeed, step } = useGameUi();
+  const gameStatus = useUiSelector((state) => state.ui.gameStatus);
+  const gameSpeed = useGameSpeed();
+  const { step } = useGameCallbacks();
   const renderStateRef = useRenderState();
   const accumulatorRef = useRef(0);
   const simTimeRef = useRef(0);
 
   useFrame((_, delta) => {
-    const status = gameState.gameStatus;
-    if (status !== 'playing') {
+    if (gameStatus !== 'playing') {
       accumulatorRef.current = 0;
       renderStateRef.current.renderAlpha = 0;
       return;

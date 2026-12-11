@@ -5,7 +5,14 @@ import type { GameState } from '../types';
 
 import { useAudio } from './audio/useAudio';
 import { buildGameUiValue, buildRenderStateValue, buildWorldValue } from './contextValueBuilders';
-import { GameContext, GameUiContext, RenderStateContext, WorldContext } from './gameContexts';
+import {
+  GameCallbacksContext,
+  GameContext,
+  GameStoresContext,
+  GameUiContext,
+  RenderStateContext,
+  WorldContext,
+} from './gameContexts';
 import { useAutosaveCheckpoint } from './hooks/useAutosaveCheckpoint';
 import { useGameMap } from './hooks/useDerivedEntities';
 import { useGameActions } from './hooks/useGameActions';
@@ -20,7 +27,9 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
     ui,
     hudTowers,
     waveState,
-    runtimeStore,
+    battleStore,
+    uiStore,
+    gameSpeedStore,
     getRuntime,
     dispatch,
     renderStateRef,
@@ -80,6 +89,25 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
       isPlaying: ui.gameStatus === 'playing',
     }),
     [ui],
+  );
+
+  const gameStoresValue = useMemo(
+    () => ({
+      battleStore,
+      uiStore,
+      gameSpeedStore,
+    }),
+    [battleStore, uiStore, gameSpeedStore],
+  );
+
+  const gameCallbacksValue = useMemo(
+    () => ({
+      step,
+      removeEffect,
+      nextRoguePhase,
+      setCustomMapLayout,
+    }),
+    [step, removeEffect, nextRoguePhase, setCustomMapLayout],
   );
 
   const gameUiValue = useMemo(
@@ -178,7 +206,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 
   const gameContextValue = useMemo(
     () => ({
-      runtimeStore,
+      battleStore,
       enemyTypeMap,
       pathWaypoints,
       mapGrid,
@@ -187,7 +215,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
       ui: gameUiValue,
     }),
     [
-      runtimeStore,
+      battleStore,
       enemyTypeMap,
       pathWaypoints,
       mapGrid,
@@ -198,12 +226,16 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
   );
 
   return (
-    <GameContext.Provider value={gameContextValue}>
-      <GameUiContext.Provider value={gameUiValue}>
-        <RenderStateContext.Provider value={renderStateValue}>
-          <WorldContext.Provider value={worldValue}>{children}</WorldContext.Provider>
-        </RenderStateContext.Provider>
-      </GameUiContext.Provider>
-    </GameContext.Provider>
+    <GameStoresContext.Provider value={gameStoresValue}>
+      <GameCallbacksContext.Provider value={gameCallbacksValue}>
+        <GameContext.Provider value={gameContextValue}>
+          <GameUiContext.Provider value={gameUiValue}>
+            <RenderStateContext.Provider value={renderStateValue}>
+              <WorldContext.Provider value={worldValue}>{children}</WorldContext.Provider>
+            </RenderStateContext.Provider>
+          </GameUiContext.Provider>
+        </GameContext.Provider>
+      </GameCallbacksContext.Provider>
+    </GameStoresContext.Provider>
   );
 };

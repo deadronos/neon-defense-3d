@@ -4,7 +4,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { UI } from './components/UI';
 import { AudioProvider } from './game/audio/AudioManager';
 import { GameCanvas } from './game/GameCanvas';
-import { useGameUi } from './game/gameContexts';
+import { useUiSelector } from './game/gameContexts';
 import { GameProvider } from './game/GameState';
 
 /**
@@ -12,10 +12,10 @@ import { GameProvider } from './game/GameState';
  * Renders the 3D game canvas and the UI overlay within a full-screen container.
  */
 const AppContent = () => {
-  const { gameState } = useGameUi();
+  const sessionNonce = useUiSelector((state) => state.ui.sessionNonce);
   return (
     <div className="relative w-full h-screen overflow-hidden select-none">
-      <GameCanvas key={gameState.sessionNonce} />
+      <GameCanvas key={sessionNonce} />
       <UI />
     </div>
   );

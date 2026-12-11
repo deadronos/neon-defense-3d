@@ -1,12 +1,9 @@
 import { useEffect, useRef } from 'react';
 
 import { saveCheckpoint, serializeCheckpoint } from '../persistence';
-import type { RuntimeStoreState } from '../stores/runtimeStore';
+import type { RuntimeState } from '../stores/runtimeReducer';
 
-export const useAutosaveCheckpoint = (
-  ui: RuntimeStoreState['runtime']['ui'],
-  getRuntime: () => RuntimeStoreState['runtime'],
-) => {
+export const useAutosaveCheckpoint = (ui: RuntimeState['ui'], getRuntime: () => RuntimeState) => {
   const lastAutosaved = useRef<string>(null);
   const { sessionNonce, waveStartedNonce, gameStatus } = ui;
 

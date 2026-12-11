@@ -1,28 +1,30 @@
 import type { StoreApi } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 
-import { createInitialUiState } from '../engine/uiReducer';
-import type { UiState } from '../engine/uiReducer';
-
-import { createInitialRuntimeState, runtimeReducer } from './runtimeReducer';
-import type { RuntimeAction, RuntimeState } from './runtimeReducer';
+import type { EngineEvent } from '../engine/events';
+import { createInitialUiState, uiReducer } from '../engine/uiReducer';
+import type { UiAction, UiState } from '../engine/uiReducer';
 
 export interface UiStoreState {
-  runtime: RuntimeState;
   ui: UiState;
-  dispatch: (action: RuntimeAction) => void;
+  dispatch: (action: UiAction) => void;
+  setUi: (ui: UiState) => void;
+  applyEngineEvents: (events: EngineEvent[]) => void;
 }
 
 export const createUiStore = (): StoreApi<UiStoreState> =>
   createStore<UiStoreState>((set) => ({
-    runtime: createInitialRuntimeState(),
     ui: createInitialUiState(),
     dispatch: (action) =>
       set((state) => {
-        const nextRuntime = runtimeReducer(state.runtime, action);
-        return {
-          runtime: nextRuntime,
-          ui: nextRuntime.ui,
-        };
+        const nextUi = uiReducer(state.ui, action);
+        return nextUi === state.ui ? state : { ui: nextUi };
+      }),
+    setUi: (ui) => set((state) => (ui === state.ui ? state : { ui })),
+    applyEngineEvents: (events) =>
+      set((state) => {
+        if (events.length === 0) return state;
+        const nextUi = uiReducer(state.ui, { type: 'applyEngineEvents', events });
+        return nextUi === state.ui ? state : { ui: nextUi };
       }),
   }));

@@ -15,15 +15,15 @@ import {
 import type { SaveV1 } from '../persistence';
 import { syncRenderState } from '../renderStateUtils';
 import type { RenderStateStoreState } from '../stores/renderStateStore';
-import type { RuntimeStoreState } from '../stores/runtimeStore';
+import type { RuntimeAction, RuntimeState } from '../stores/runtimeReducer';
 import type { buildEnemyTypeMap } from '../transforms';
 import { calculateTowerRefundValue, getTowerStats } from '../utils';
 
 type PlaySfx = (id: string) => void;
 
 interface UseGameActionsParams {
-  getRuntime: () => RuntimeStoreState['runtime'];
-  dispatch: RuntimeStoreState['dispatch'];
+  getRuntime: () => RuntimeState;
+  dispatch: (action: RuntimeAction) => void;
   renderStateRef: RenderStateStoreState['renderStateRef'];
   mapGrid: TileType[][];
   enemyTypeMap: ReturnType<typeof buildEnemyTypeMap>;
