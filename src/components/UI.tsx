@@ -1,9 +1,12 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 
 import { TOWER_CONFIGS } from '../constants';
+import { MAX_LIVES } from '../game/engine/uiReducer';
 import { useGameUi } from '../game/gameContexts';
+import { getMetaBonuses } from '../game/metaProgression';
 import { TowerType } from '../types';
 
+import { ResearchLabModal } from './ResearchLabModal';
 import { TechTreeModal } from './TechTreeModal';
 import { BuildMenu } from './ui/BuildMenu';
 import { GameOverScreen } from './ui/GameOverScreen';
@@ -20,6 +23,8 @@ interface MenuOverlayProps {
   victory: boolean;
   showTechTree: boolean;
   showMapEditor: boolean;
+  showResearchLab: boolean;
+  shards: number;
   restoreFocusTo: Element | null;
   onStart: () => void;
   onStartRoguelite: (seed: string) => void;
@@ -28,6 +33,8 @@ interface MenuOverlayProps {
   onOpenMapEditor: () => void;
   onCloseMapEditor: () => void;
   onPlayCustomMap: (layout: number[][]) => void;
+  onOpenResearchLab: () => void;
+  onCloseResearchLab: () => void;
   onStartNextSector: () => void;
 }
 
@@ -35,6 +42,8 @@ const MenuOverlay = ({
   victory,
   showTechTree,
   showMapEditor,
+  showResearchLab,
+  shards,
   restoreFocusTo,
   onStart,
   onStartRoguelite,
@@ -43,10 +52,12 @@ const MenuOverlay = ({
   onOpenMapEditor,
   onCloseMapEditor,
   onPlayCustomMap,
+  onOpenResearchLab,
+  onCloseResearchLab,
   onStartNextSector,
 }: MenuOverlayProps) => (
   <>
-    <div inert={showTechTree || showMapEditor}>
+    <div inert={showTechTree || showMapEditor || showResearchLab}>
       {victory ? (
         <VictoryPopup onOpenTechTree={onOpenTechTree} />
       ) : (
@@ -54,6 +65,8 @@ const MenuOverlay = ({
           onStart={onStart}
           onOpenTechTree={onOpenTechTree}
           onOpenMapEditor={onOpenMapEditor}
+          onOpenResearchLab={onOpenResearchLab}
+          shards={shards}
           onStartRoguelite={onStartRoguelite}
         />
       )}
@@ -72,6 +85,46 @@ const MenuOverlay = ({
         onPlayMap={onPlayCustomMap}
         restoreFocusTo={restoreFocusTo}
       />
+    )}
+    {showResearchLab && (
+      <ResearchLabModal onClose={onCloseResearchLab} restoreFocusTo={restoreFocusTo} />
+    )}
+  </>
+);
+
+interface GameOverOverlayProps {
+  wave: number;
+  shardsEarned?: number;
+  totalShards?: number;
+  showResearchLab: boolean;
+  restoreFocusTo: Element | null;
+  onOpenResearchLab: () => void;
+  onCloseResearchLab: () => void;
+  onReset: () => void;
+}
+
+const GameOverOverlay = ({
+  wave,
+  shardsEarned,
+  totalShards,
+  showResearchLab,
+  restoreFocusTo,
+  onOpenResearchLab,
+  onCloseResearchLab,
+  onReset,
+}: GameOverOverlayProps) => (
+  <>
+    <div inert={showResearchLab}>
+      <GameOverScreen
+        wave={wave}
+        shardsEarned={shardsEarned}
+        totalShards={totalShards}
+        onOpenResearchLab={onOpenResearchLab}
+        onReset={onReset}
+      />
+    </div>
+    {showResearchLab && (
+      <ResearchLabModal onClose={onCloseResearchLab} restoreFocusTo={restoreFocusTo} />
     )}
   </>
 );
@@ -103,6 +156,7 @@ export const UI = () => {
 
   const [showTechTree, setShowTechTree] = useState(false);
   const [showMapEditor, setShowMapEditor] = useState(false);
+  const [showResearchLab, setShowResearchLab] = useState(false);
   const [settingsSpeed, setSettingsSpeed] = useState<number | null>(null);
   const showSettings = settingsSpeed !== null;
   const lastSpeed = useRef(1);
@@ -120,9 +174,14 @@ export const UI = () => {
     previousModalFocus.current = document.activeElement;
     setShowMapEditor(true);
   };
+  const openResearchLab = () => {
+    previousModalFocus.current = document.activeElement;
+    setShowResearchLab(true);
+  };
   const closeSettings = () => setSettingsSpeed(null);
   const closeTechTree = () => setShowTechTree(false);
   const closeMapEditor = () => setShowMapEditor(false);
+  const closeResearchLab = () => setShowResearchLab(false);
   const playCustomMap = (layout: number[][]) => {
     setShowMapEditor(false);
     startCustomMap(layout);
@@ -141,6 +200,7 @@ export const UI = () => {
 
   const dismiss = () => {
     if (showSettings) closeSettings();
+    else if (showResearchLab) closeResearchLab();
     else if (showTechTree) closeTechTree();
     else if (showMapEditor) closeMapEditor();
     else if (selectedTowerEntity) setSelectedEntityId(null);
@@ -152,7 +212,8 @@ export const UI = () => {
       dismiss();
       return;
     }
-    if (gameState.gameStatus !== 'playing' || showSettings || showTechTree) return;
+    if (gameState.gameStatus !== 'playing' || showSettings || showTechTree || showResearchLab)
+      return;
     if (event.code === 'Space' || event.key === ' ') {
       event.preventDefault();
       togglePause();
@@ -168,11 +229,26 @@ export const UI = () => {
   useEffect(() => {
     setShowTechTree(false);
     setShowMapEditor(false);
+    setShowResearchLab(false);
     setSettingsSpeed(null);
   }, [gameState.gameStatus]);
 
+  const metaUpgrades = gameState.metaProgression?.upgrades;
+  const maxLives = MAX_LIVES + getMetaBonuses(metaUpgrades).maxLives;
+
   if (gameState.gameStatus === 'gameover') {
-    return <GameOverScreen wave={gameState.wave} onReset={resetGame} />;
+    return (
+      <GameOverOverlay
+        wave={gameState.wave}
+        shardsEarned={gameState.lastRunShardsAwarded}
+        totalShards={gameState.metaProgression?.shards}
+        showResearchLab={showResearchLab}
+        restoreFocusTo={previousModalFocus.current}
+        onOpenResearchLab={openResearchLab}
+        onCloseResearchLab={closeResearchLab}
+        onReset={resetGame}
+      />
+    );
   }
 
   const victory = gameState.gameStatus === 'victory';
@@ -182,6 +258,8 @@ export const UI = () => {
         victory={victory}
         showTechTree={showTechTree}
         showMapEditor={showMapEditor}
+        showResearchLab={showResearchLab}
+        shards={gameState.metaProgression?.shards ?? 0}
         restoreFocusTo={previousModalFocus.current}
         onStart={startGame}
         onStartRoguelite={startRogueliteRun}
@@ -190,6 +268,8 @@ export const UI = () => {
         onOpenMapEditor={openMapEditor}
         onCloseMapEditor={closeMapEditor}
         onPlayCustomMap={playCustomMap}
+        onOpenResearchLab={openResearchLab}
+        onCloseResearchLab={closeResearchLab}
         onStartNextSector={startNextSector}
       />
     );
@@ -200,6 +280,7 @@ export const UI = () => {
       <div inert={showSettings}>
         <TopBar
           lives={gameState.lives}
+          maxLives={maxLives}
           money={gameState.money}
           wave={gameState.wave}
           waveState={waveState}
@@ -226,6 +307,7 @@ export const UI = () => {
             onSelectTower={setSelectedTower}
             money={gameState.money}
             upgrades={gameState.upgrades}
+            metaUpgrades={metaUpgrades}
           />
         ) : null}
 
@@ -233,6 +315,7 @@ export const UI = () => {
           <UpgradeInspector
             selectedTowerEntity={selectedTowerEntity}
             upgrades={gameState.upgrades}
+            metaUpgrades={metaUpgrades}
             money={gameState.money}
             onClose={() => setSelectedEntityId(null)}
             onUpgrade={upgradeTower}

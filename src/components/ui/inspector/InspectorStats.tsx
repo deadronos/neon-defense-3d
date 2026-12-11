@@ -1,24 +1,29 @@
 import React from 'react';
 
+import type { MetaUpgradeLevels } from '../../../game/metaProgression';
 import { getTowerStats } from '../../../game/utils';
 import type { TowerEntity, UpgradeType } from '../../../types';
 
 interface InspectorStatsProps {
   selectedTowerEntity: TowerEntity;
   upgrades: { [key in UpgradeType]?: number };
+  metaUpgrades?: MetaUpgradeLevels;
 }
 
 export const InspectorStats: React.FC<InspectorStatsProps> = ({
   selectedTowerEntity,
   upgrades,
+  metaUpgrades,
 }) => {
   const activeSynergies = selectedTowerEntity.activeSynergies ?? [];
   const current = getTowerStats(selectedTowerEntity.type, selectedTowerEntity.level, {
     upgrades,
+    metaUpgrades,
     activeSynergies,
   });
   const next = getTowerStats(selectedTowerEntity.type, selectedTowerEntity.level + 1, {
     upgrades,
+    metaUpgrades,
     activeSynergies,
   });
 

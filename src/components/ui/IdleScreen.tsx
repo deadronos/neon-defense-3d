@@ -4,6 +4,8 @@ interface IdleScreenProps {
   onStart: () => void;
   onOpenTechTree?: () => void;
   onOpenMapEditor?: () => void;
+  onOpenResearchLab?: () => void;
+  shards?: number;
   onStartRoguelite?: (seed: string) => void;
 }
 
@@ -11,8 +13,11 @@ export const IdleScreen: React.FC<IdleScreenProps> = ({
   onStart,
   onOpenTechTree,
   onOpenMapEditor,
+  onOpenResearchLab,
+  shards,
   onStartRoguelite,
 }) => {
+  const openResearch = onOpenResearchLab ?? onOpenTechTree;
   const [seed, setSeed] = React.useState('');
 
   const handleRogueStart = () => {
@@ -44,14 +49,19 @@ export const IdleScreen: React.FC<IdleScreenProps> = ({
             </span>
           </button>
 
-          {onOpenTechTree || onOpenMapEditor ? (
+          {openResearch || onOpenMapEditor ? (
             <div className="flex flex-wrap items-center justify-center gap-4">
-              {onOpenTechTree ? (
+              {openResearch ? (
                 <button
-                  onClick={onOpenTechTree}
-                  className="px-8 py-2 bg-transparent border-b border-cyan-500/30 text-cyan-400 hover:text-cyan-200 hover:border-cyan-400 transition-colors tracking-widest text-sm font-bold uppercase"
+                  onClick={openResearch}
+                  className="px-8 py-2 bg-transparent border-b border-cyan-500/30 text-cyan-400 hover:text-cyan-200 hover:border-cyan-400 transition-colors tracking-widest text-sm font-bold uppercase flex items-center gap-3"
                 >
-                  Research Lab
+                  <span>Research Lab</span>
+                  {shards !== undefined ? (
+                    <span className="px-2 py-0.5 rounded bg-purple-950/70 border border-purple-500/40 text-purple-300 text-xs font-mono">
+                      {shards} Shards
+                    </span>
+                  ) : null}
                 </button>
               ) : null}
               {onOpenMapEditor ? (

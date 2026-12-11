@@ -6,6 +6,8 @@ import { TileType } from '../../types';
 import { gridKey } from '../../utils/gridKey';
 import { createInitialEngineState } from '../engine/state';
 import { uiReducer } from '../engine/uiReducer';
+import { clearMetaProgression } from '../metaProgression';
+import type { MetaUpgradeId } from '../metaProgression';
 import {
   buildRuntimeFromCheckpoint,
   clearCheckpoint,
@@ -83,6 +85,7 @@ export const useGameActions = ({
       if (tower) {
         const stats = getTowerStats(tower.type as TowerType, tower.level, {
           upgrades: state.ui.upgrades,
+          metaUpgrades: state.ui.metaProgression.upgrades,
           activeSynergies: tower.activeSynergies,
         });
         if (state.ui.money >= stats.upgradeCost) {
@@ -148,6 +151,7 @@ export const useGameActions = ({
 
   const factoryReset = useCallback(() => {
     clearCheckpoint();
+    clearMetaProgression();
     dispatch({ type: 'factoryReset' });
   }, [dispatch]);
 
@@ -170,6 +174,19 @@ export const useGameActions = ({
     },
     [dispatch],
   );
+
+  const purchaseMetaUpgrade = useCallback(
+    (type: MetaUpgradeId) => {
+      playSFX('click');
+      dispatch({ type: 'uiAction', action: { type: 'purchaseMetaUpgrade', upgrade: type } });
+    },
+    [dispatch, playSFX],
+  );
+
+  const refundMetaUpgrades = useCallback(() => {
+    playSFX('sell');
+    dispatch({ type: 'uiAction', action: { type: 'refundMetaUpgrades' } });
+  }, [dispatch, playSFX]);
 
   const setGraphicsQuality = useCallback(
     (quality: GraphicsQuality) => {
@@ -272,6 +289,8 @@ export const useGameActions = ({
     exportCheckpointJson,
     startNextSector,
     purchaseUpgrade,
+    purchaseMetaUpgrade,
+    refundMetaUpgrades,
     setGraphicsQuality,
     setSelectedTower,
     setSelectedEntityId,

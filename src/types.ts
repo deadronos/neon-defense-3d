@@ -1,3 +1,5 @@
+import type { MetaProgressionState } from './game/metaProgression';
+
 /**
  * Represents a 2D vector as a tuple of [x, y] coordinates.
  */
@@ -58,6 +60,10 @@ export interface GameState {
   upgrades: {
     [key in UpgradeType]?: number; // Level of each upgrade
   };
+
+  // Persistent Meta-Progression
+  metaProgression: MetaProgressionState;
+  lastRunShardsAwarded: number;
 
   /**
    * Incremented whenever a major state change (like loading a save) requires

@@ -1,3 +1,5 @@
+import type { MetaUpgradeLevels } from '../metaProgression';
+
 import { stepEnemies } from './enemy';
 import { mergeEvents } from './events';
 import { stepProjectiles } from './projectile';
@@ -50,6 +52,7 @@ export interface StepEngineOptions {
   roguePhase?: number;
   tileSize?: number;
   upgrades?: { [key: string]: number };
+  metaUpgrades?: MetaUpgradeLevels;
 }
 
 export const stepEngine = (
@@ -61,6 +64,9 @@ export const stepEngine = (
 ): EngineTickResult & { state: EngineState } => {
   if (options.upgrades) {
     context.upgrades = options.upgrades;
+  }
+  if (options.metaUpgrades) {
+    context.metaUpgrades = options.metaUpgrades;
   }
   const tileSize = options.tileSize;
   const waveResult = stepWave(state, pathWaypoints, context, {

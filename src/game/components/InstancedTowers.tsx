@@ -158,6 +158,7 @@ export const InstancedTowers: React.FC = () => {
         if (tower.id === selectedEntityId) {
           const stats = getTowerStats(tower.type, tower.level, {
             upgrades: gameState.upgrades,
+            metaUpgrades: gameState.metaProgression?.upgrades,
             activeSynergies: tower.activeSynergies,
           });
           dummy.position.set(tower.position[0], tower.position[1], tower.position[2]);

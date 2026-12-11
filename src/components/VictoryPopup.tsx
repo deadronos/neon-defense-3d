@@ -20,6 +20,11 @@ export const VictoryPopup: React.FC<VictoryPopupProps> = ({ onOpenTechTree }) =>
           <p className="text-cyan-300 text-xl font-bold">
             Research Points: {Math.floor(gameState.researchPoints)}
           </p>
+          {(gameState.lastRunShardsAwarded ?? 0) > 0 ? (
+            <p className="text-purple-300 text-sm font-mono">
+              +{gameState.lastRunShardsAwarded} Neon Shards Earned
+            </p>
+          ) : null}
         </div>
         <button
           onClick={onOpenTechTree}

@@ -4,6 +4,7 @@ import { createStore } from 'zustand/vanilla';
 import type { EngineEvent } from '../engine/events';
 import { createInitialUiState, uiReducer } from '../engine/uiReducer';
 import type { UiAction, UiState } from '../engine/uiReducer';
+import { loadMetaProgression, saveMetaProgression } from '../metaProgression';
 
 export interface UiStoreState {
   ui: UiState;
@@ -12,19 +13,26 @@ export interface UiStoreState {
   applyEngineEvents: (events: EngineEvent[]) => void;
 }
 
+const commitUi = (state: { ui: UiState }, nextUi: UiState) => {
+  if (nextUi === state.ui) return state;
+  if (nextUi.metaProgression !== state.ui.metaProgression) {
+    saveMetaProgression(nextUi.metaProgression);
+  }
+  return { ui: nextUi };
+};
+
 export const createUiStore = (): StoreApi<UiStoreState> =>
   createStore<UiStoreState>((set) => ({
-    ui: createInitialUiState(),
-    dispatch: (action) =>
-      set((state) => {
-        const nextUi = uiReducer(state.ui, action);
-        return nextUi === state.ui ? state : { ui: nextUi };
-      }),
-    setUi: (ui) => set((state) => (ui === state.ui ? state : { ui })),
+    ui: {
+      ...createInitialUiState(),
+      metaProgression: loadMetaProgression(),
+    },
+    dispatch: (action) => set((state) => commitUi(state, uiReducer(state.ui, action))),
+    setUi: (ui) => set((state) => commitUi(state, ui)),
     applyEngineEvents: (events) =>
-      set((state) => {
-        if (events.length === 0) return state;
-        const nextUi = uiReducer(state.ui, { type: 'applyEngineEvents', events });
-        return nextUi === state.ui ? state : { ui: nextUi };
-      }),
+      set((state) =>
+        events.length === 0
+          ? state
+          : commitUi(state, uiReducer(state.ui, { type: 'applyEngineEvents', events })),
+      ),
   }));

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 
+import type { MetaUpgradeLevels } from '../../../game/metaProgression';
 import { getTowerStats, calculateTowerRefundValue } from '../../../game/utils';
 import type { TowerEntity, UpgradeType } from '../../../types';
 import { Badge } from '../../ui/badge';
@@ -9,6 +10,7 @@ import { useGameShortcut } from '../useGameShortcut';
 interface InspectorActionsProps {
   selectedTowerEntity: TowerEntity;
   upgrades: { [key in UpgradeType]?: number };
+  metaUpgrades?: MetaUpgradeLevels;
   money: number;
   shortcutsEnabled?: boolean;
   onClose: () => void;
@@ -19,6 +21,7 @@ interface InspectorActionsProps {
 export const InspectorActions: React.FC<InspectorActionsProps> = ({
   selectedTowerEntity,
   upgrades,
+  metaUpgrades,
   money,
   shortcutsEnabled,
   onClose,
@@ -44,6 +47,7 @@ export const InspectorActions: React.FC<InspectorActionsProps> = ({
 
   const currentStats = getTowerStats(selectedTowerEntity.type, selectedTowerEntity.level, {
     upgrades,
+    metaUpgrades,
     activeSynergies: selectedTowerEntity.activeSynergies,
   });
   const canAfford = money >= currentStats.upgradeCost;

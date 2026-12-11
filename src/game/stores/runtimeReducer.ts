@@ -88,6 +88,7 @@ export const runtimeReducer = (state: RuntimeState, action: RuntimeAction): Runt
       if (!tower) return state;
       const stats = getTowerStats(tower.type as TowerType, tower.level, {
         upgrades: state.ui.upgrades,
+        metaUpgrades: state.ui.metaProgression.upgrades,
         activeSynergies: tower.activeSynergies,
       });
       if (state.ui.money < stats.upgradeCost) return state;

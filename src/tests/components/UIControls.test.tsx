@@ -125,12 +125,12 @@ describe('gameplay controls', () => {
   });
 });
 
-it('traps keyboard focus in the Tech Lab and returns it after backdrop or Escape dismissal', async () => {
+it('traps keyboard focus in the Research Lab and returns it after backdrop or Escape dismissal', async () => {
   const user = userEvent.setup();
   render(<UI />, { wrapper: GameProvider });
   const trigger = screen.getByRole('button', { name: /research lab/i });
   await user.click(trigger);
-  const dialog = screen.getByRole('dialog', { name: 'Tech Lab' });
+  const dialog = screen.getByRole('dialog', { name: 'Research Lab' });
   const first = within(dialog).getByRole('button', { name: 'Close' });
   const last = within(dialog).getByText('CLOSE');
   expect(dialog).toHaveFocus();

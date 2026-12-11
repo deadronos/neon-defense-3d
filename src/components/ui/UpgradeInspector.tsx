@@ -1,5 +1,6 @@
 import React from 'react';
 
+import type { MetaUpgradeLevels } from '../../game/metaProgression';
 import { TargetingMode } from '../../types';
 import type { TowerEntity, UpgradeType } from '../../types';
 import { Card } from '../ui/card';
@@ -12,6 +13,7 @@ import { InspectorSynergies } from './inspector/InspectorSynergies';
 interface UpgradeInspectorProps {
   selectedTowerEntity: TowerEntity;
   upgrades: { [key in UpgradeType]?: number };
+  metaUpgrades?: MetaUpgradeLevels;
   money: number;
   shortcutsEnabled?: boolean;
   onClose: () => void;
@@ -23,6 +25,7 @@ interface UpgradeInspectorProps {
 export const UpgradeInspector: React.FC<UpgradeInspectorProps> = ({
   selectedTowerEntity,
   upgrades,
+  metaUpgrades,
   money,
   shortcutsEnabled,
   onClose,
@@ -36,7 +39,11 @@ export const UpgradeInspector: React.FC<UpgradeInspectorProps> = ({
         {/* Info */}
         <div className="flex flex-col gap-2 flex-grow min-w-0">
           <InspectorHeader selectedTowerEntity={selectedTowerEntity} />
-          <InspectorStats selectedTowerEntity={selectedTowerEntity} upgrades={upgrades} />
+          <InspectorStats
+            selectedTowerEntity={selectedTowerEntity}
+            upgrades={upgrades}
+            metaUpgrades={metaUpgrades}
+          />
           {onTargetingMode && (
             <label className="flex gap-2 items-center text-sm text-cyan-200">
               Targeting priority
@@ -65,6 +72,7 @@ export const UpgradeInspector: React.FC<UpgradeInspectorProps> = ({
         <InspectorActions
           selectedTowerEntity={selectedTowerEntity}
           upgrades={upgrades}
+          metaUpgrades={metaUpgrades}
           money={money}
           onClose={onClose}
           onUpgrade={onUpgrade}
