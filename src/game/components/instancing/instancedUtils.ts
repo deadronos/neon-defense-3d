@@ -32,10 +32,15 @@ export function ensureInstanceColor(mesh: THREE.InstancedMesh, count: number) {
 
   // Three only enables vertex-color codepaths (USE_COLOR) when a 'color' attribute exists.
   // Instanced colors piggyback on the same shader varying, so we must ensure vertex colors exist.
-  ensureVertexColors(mesh.geometry);
+  const geometry = mesh.geometry as THREE.BufferGeometry | undefined;
+  if (geometry !== undefined) {
+    ensureVertexColors(geometry);
+    if (mesh.instanceColor !== null) {
+      geometry.setAttribute('instanceColor', mesh.instanceColor);
+    }
+  }
 
   if (mesh.instanceColor !== null) {
-    mesh.geometry.setAttribute('instanceColor', mesh.instanceColor);
     mesh.instanceColor.needsUpdate = true;
   }
 }

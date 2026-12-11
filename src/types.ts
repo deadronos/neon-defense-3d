@@ -130,6 +130,8 @@ export interface EnemyEntity {
   abilityCooldown: number;
   /** Timer for active duration of an ability. */
   abilityActiveTimer: number;
+  /** Visual-only hit flash intensity (0..1), decayed by renderer. */
+  hitFlash?: number;
 }
 
 /**

@@ -39,6 +39,18 @@ export const useTileHover = () => {
   const invalidMarkerRef = useRef<THREE.Group>(null);
   const hoverValidColor = useMemo(() => new THREE.Color('#00ff00'), []);
   const hoverInvalidColor = useMemo(() => new THREE.Color('#ff0000'), []);
+  const hoverDefaultColor = useMemo(() => new THREE.Color('#00f2ff'), []);
+  const hoverTargetRef = useRef<{
+    x: number;
+    z: number;
+    active: number;
+    color: THREE.Color;
+  }>({
+    x: -999,
+    z: -999,
+    active: 0,
+    color: hoverDefaultColor,
+  });
 
   const hideHover = useCallback(() => {
     if (previewRef.current) previewRef.current.visible = false;
@@ -49,6 +61,9 @@ export const useTileHover = () => {
 
   useEffect(() => {
     hideHover();
+    if (gameStatus !== 'playing') {
+      hoverTargetRef.current.active = 0;
+    }
   }, [hideHover, selectedTower, gameStatus]);
 
   const showHover = useCallback(
@@ -84,17 +99,37 @@ export const useTileHover = () => {
       if (instanceId === undefined) return;
       const tile = tiles.at(instanceId);
       if (tile === undefined) return;
-      if (selectedTower && gameStatus === 'playing') {
+      if (gameStatus === 'playing') {
         const valid = tile.type === TileType.Grass && isValidPlacement(tile.x, tile.z);
-        showHover(tile, valid);
-        return;
+        hoverTargetRef.current.x = tile.x * TILE_SIZE;
+        hoverTargetRef.current.z = tile.z * TILE_SIZE;
+        hoverTargetRef.current.active = 1;
+        hoverTargetRef.current.color = selectedTower
+          ? valid
+            ? hoverValidColor
+            : hoverInvalidColor
+          : hoverDefaultColor;
+        if (selectedTower) {
+          showHover(tile, valid);
+          return;
+        }
       }
       hideHover();
     },
-    [gameStatus, hideHover, isValidPlacement, selectedTower, showHover],
+    [
+      gameStatus,
+      hideHover,
+      hoverDefaultColor,
+      hoverInvalidColor,
+      hoverValidColor,
+      isValidPlacement,
+      selectedTower,
+      showHover,
+    ],
   );
 
   const handlePointerOut = useCallback(() => {
+    hoverTargetRef.current.active = 0;
     hideHover();
   }, [hideHover]);
 
@@ -133,5 +168,6 @@ export const useTileHover = () => {
     handlePointerOut,
     handlePointerDown,
     hoverValidColor,
+    hoverTargetRef,
   };
 };

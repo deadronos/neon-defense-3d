@@ -82,11 +82,15 @@ export const syncRenderState = (
     const pos = selectEnemyWorldPosition(engEnemy, pathWaypoints, tileSize);
 
     if (renderEnemy) {
+      const nextShield = engEnemy.shield ?? 0;
+      if (engEnemy.hp < renderEnemy.hp || nextShield < renderEnemy.shield) {
+        renderEnemy.hitFlash = 1;
+      }
       renderEnemy.pathIndex = engEnemy.pathIndex;
       renderEnemy.progress = engEnemy.progress;
       renderEnemy.position = pos;
       renderEnemy.hp = engEnemy.hp;
-      renderEnemy.shield = engEnemy.shield ?? 0;
+      renderEnemy.shield = nextShield;
       renderEnemy.frozen = engEnemy.frozen ?? 0;
       renderEnemy.abilityCooldown = engEnemy.abilityCooldown ?? 0;
       renderEnemy.abilityActiveTimer = engEnemy.abilityActiveTimer ?? 0;
@@ -114,6 +118,7 @@ export const syncRenderState = (
         frozen: engEnemy.frozen ?? 0,
         abilityCooldown: engEnemy.abilityCooldown ?? 0,
         abilityActiveTimer: engEnemy.abilityActiveTimer ?? 0,
+        hitFlash: 0,
       };
       renderState.enemiesById.set(engEnemy.id, renderEnemy);
       renderState.previousEnemyPositions.set(engEnemy.id, pos);
