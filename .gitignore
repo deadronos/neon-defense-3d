@@ -66,3 +66,4 @@ ehthumbs.db
 # Misc
 *.tgz
 .worktrees/
+test-results/
