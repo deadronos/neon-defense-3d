@@ -17,6 +17,7 @@ export interface InstancedUpdaterOptions<T> {
     matrices: Record<string, THREE.InstancedMesh | undefined>,
     context: {
       time: number;
+      delta?: number;
       alpha: number;
       cameraQuaternion: THREE.Quaternion;
       renderState: RenderState;
@@ -49,6 +50,7 @@ export const useInstancedUpdater = <T>(
   const context = useMemo(
     () => ({
       time: 0,
+      delta: 0,
       alpha: 0,
       cameraQuaternion: new THREE.Quaternion(),
       renderState: renderStateRef.current,
@@ -56,7 +58,7 @@ export const useInstancedUpdater = <T>(
     [renderStateRef],
   );
 
-  useFrame(({ clock, camera }) => {
+  useFrame(({ clock, camera }, delta) => {
     const renderState = renderStateRef.current;
     const entities = entitiesSelector(renderState);
     const time = clock.getElapsedTime();
@@ -66,6 +68,7 @@ export const useInstancedUpdater = <T>(
 
     const activeMeshes = meshRefs.current;
     context.time = time;
+    context.delta = delta;
     context.alpha = alpha;
     context.renderState = renderState;
     context.cameraQuaternion.copy(camera.quaternion);

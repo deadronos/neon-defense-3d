@@ -6,8 +6,13 @@ import { TILE_SIZE, MAP_WIDTH, MAP_HEIGHT } from '../../constants';
 import { TileType } from '../../types';
 import { useWorld } from '../gameContexts';
 import { createGridGeometry } from '../geometry/grid';
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { useTileHover } from '../hooks/useTileHover';
-import { createTileMaterial, createGridMaterial } from '../render/tileShaders';
+import {
+  createTileMaterial,
+  createGridMaterial,
+  updateTerrainShaderUniforms,
+} from '../render/tileShaders';
 
 type Tile = { x: number; z: number; type: TileType };
 
@@ -45,24 +50,57 @@ export const World = React.memo(() => {
     handlePointerOut,
     handlePointerDown,
     hoverValidColor,
+    hoverTargetRef,
   } = useTileHover();
+
+  const reducedMotion = usePrefersReducedMotion();
 
   // Create shader materials
   const gridMaterial = useMemo(() => createGridMaterial(), []);
 
-  const grassMaterial = useMemo(() => createTileMaterial(TILE_COLORS[TileType.Grass]), []);
-  const pathMaterial = useMemo(() => createTileMaterial(TILE_COLORS[TileType.Path]), []);
-  const spawnMaterial = useMemo(() => createTileMaterial(TILE_COLORS[TileType.Spawn]), []);
-  const baseMaterial = useMemo(() => createTileMaterial(TILE_COLORS[TileType.Base]), []);
+  const grassMaterial = useMemo(
+    () => createTileMaterial(TILE_COLORS[TileType.Grass], TileType.Grass),
+    [],
+  );
+  const pathMaterial = useMemo(
+    () => createTileMaterial(TILE_COLORS[TileType.Path], TileType.Path),
+    [],
+  );
+  const spawnMaterial = useMemo(
+    () => createTileMaterial(TILE_COLORS[TileType.Spawn], TileType.Spawn),
+    [],
+  );
+  const baseMaterial = useMemo(
+    () => createTileMaterial(TILE_COLORS[TileType.Base], TileType.Base),
+    [],
+  );
 
-  // Update time uniform for animation
-  useFrame((state) => {
+  const terrainMaterials = useMemo(
+    () => [gridMaterial, grassMaterial, pathMaterial, spawnMaterial, baseMaterial],
+    [gridMaterial, grassMaterial, pathMaterial, spawnMaterial, baseMaterial],
+  );
+  const smoothHoverRef = useRef({
+    x: -999,
+    z: -999,
+    active: 0,
+    color: new THREE.Color('#00f2ff'),
+  });
+
+  // Update uniforms for animation & reactive terrain highlights (zero allocations)
+  useFrame((state, delta) => {
     const time = state.clock.getElapsedTime();
-    gridMaterial.uniforms.uTime.value = time;
-    grassMaterial.uniforms.uTime.value = time;
-    pathMaterial.uniforms.uTime.value = time;
-    spawnMaterial.uniforms.uTime.value = time;
-    baseMaterial.uniforms.uTime.value = time;
+    const targetHover = hoverTargetRef.current;
+    const smoothHover = smoothHoverRef.current;
+
+    if (targetHover.active > 0) {
+      smoothHover.x = targetHover.x;
+      smoothHover.z = targetHover.z;
+      smoothHover.color.copy(targetHover.color);
+    }
+    const lerpRate = reducedMotion ? 1 : Math.min(1, delta * 12);
+    smoothHover.active += (targetHover.active - smoothHover.active) * lerpRate;
+
+    updateTerrainShaderUniforms(terrainMaterials, time, reducedMotion, smoothHover);
   });
 
   // Cleanup materials on unmount

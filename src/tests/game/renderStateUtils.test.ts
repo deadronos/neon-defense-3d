@@ -159,4 +159,53 @@ describe('renderStateUtils.syncRenderState', () => {
 
     expect(renderState.projectiles[0].position).toEqual([5, 0, 0]);
   });
+
+  it('triggers hitFlash when an enemy takes HP or shield damage', () => {
+    const renderState = createInitialRenderState();
+    const enemyTypeMap = new Map<string, EnemyConfig>([
+      ['Heavy', { speed: 1.5, hp: 100, shield: 50, reward: 20, color: '#ffaa00', scale: 0.6 }],
+    ]);
+
+    const baseState: EngineState = {
+      enemies: [{ id: 'e1', type: 'Heavy', pathIndex: 0, progress: 0.1, hp: 100, shield: 50 }],
+      towers: [],
+      projectiles: [],
+      effects: [],
+      wave: null,
+      idCounters: { enemy: 0, tower: 0, projectile: 0, effect: 0 },
+      pendingEvents: [],
+    };
+
+    syncRenderState(baseState, renderState, {
+      enemyTypeMap,
+      pathWaypoints,
+      tileSize: TILE_SIZE,
+    });
+    expect(renderState.enemies[0].hitFlash).toBe(0);
+
+    // Shield damage triggers hitFlash
+    syncRenderState(
+      {
+        ...baseState,
+        enemies: [{ id: 'e1', type: 'Heavy', pathIndex: 0, progress: 0.2, hp: 100, shield: 30 }],
+      },
+      renderState,
+      { enemyTypeMap, pathWaypoints, tileSize: TILE_SIZE },
+    );
+    expect(renderState.enemies[0].hitFlash).toBe(1);
+
+    // Reset hitFlash as renderer would
+    renderState.enemies[0].hitFlash = 0;
+
+    // HP damage triggers hitFlash
+    syncRenderState(
+      {
+        ...baseState,
+        enemies: [{ id: 'e1', type: 'Heavy', pathIndex: 0, progress: 0.3, hp: 75, shield: 30 }],
+      },
+      renderState,
+      { enemyTypeMap, pathWaypoints, tileSize: TILE_SIZE },
+    );
+    expect(renderState.enemies[0].hitFlash).toBe(1);
+  });
 });

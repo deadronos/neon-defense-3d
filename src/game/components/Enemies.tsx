@@ -3,9 +3,13 @@ import * as THREE from 'three';
 
 import type { EnemyEntity } from '../../types';
 import { lerp } from '../../utils/math';
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 
 import { TEMP_COLOR, ZERO_MATRIX } from './instancing/instancedUtils';
 import { useInstancedUpdater } from './instancing/useInstancedUpdater';
+
+const FLASH_COLOR = new THREE.Color('#ffffff');
+const HIT_FLASH_DECAY_RATE = 6.0;
 
 const BODY_TYPES = ['Drone', 'Scout', 'Heavy', 'Titan'] as const;
 const BAR_KEYS = ['barTrack', 'barHp', 'barShield'] as const;
@@ -57,17 +61,58 @@ const writeHealthBars = (
   }
 };
 
+const updateEnemyRing = (
+  index: number,
+  enemy: EnemyEntity,
+  dummy: THREE.Object3D,
+  ringMesh: THREE.InstancedMesh | undefined,
+  px: number,
+  py: number,
+  pz: number,
+  scale: number,
+  time: number,
+  hitFlash: number,
+  reducedMotion: boolean,
+) => {
+  if (ringMesh == null) return;
+  const ringPulse = reducedMotion ? 1 : 1 + hitFlash * 0.45;
+  dummy.position.set(px, py + scale + 0.1, pz);
+  dummy.scale.set(scale * 2.0 * ringPulse, scale * 2.0 * ringPulse, scale * 2.0 * ringPulse);
+  dummy.rotation.set(time * 2, time, 0);
+  dummy.updateMatrix();
+  ringMesh.setMatrixAt(index, dummy.matrix);
+
+  TEMP_COLOR.set(enemy.config.color).multiplyScalar(0.6 + hitFlash * 2.2);
+  if (hitFlash > 0) {
+    TEMP_COLOR.lerp(FLASH_COLOR, hitFlash * 0.5);
+  }
+  ringMesh.setColorAt(index, TEMP_COLOR);
+};
+
 export const InstancedEnemies: React.FC = () => {
+  const reducedMotion = usePrefersReducedMotion();
   const { setMeshRef } = useInstancedUpdater<EnemyEntity>((state) => state.enemies, {
     count: 1000,
     meshKeys: ENEMY_MESH_KEYS,
     compactKeys: COMPACT_KEYS,
-    updateInstance: (i, enemy, dummy, meshes, { time, alpha, renderState, cameraQuaternion }) => {
+    updateInstance: (
+      i,
+      enemy,
+      dummy,
+      meshes,
+      { time, delta, alpha, renderState, cameraQuaternion },
+    ) => {
       const prev = renderState.previousEnemyPositions.get(enemy.id) ?? enemy.position;
       const px = lerp(prev[0], enemy.position[0], alpha);
       const py = lerp(prev[1], enemy.position[1], alpha);
       const pz = lerp(prev[2], enemy.position[2], alpha);
       const scale = enemy.config.scale ?? 0.4;
+
+      const hitFlash = enemy.hitFlash ?? 0;
+      if (hitFlash > 0) {
+        enemy.hitFlash = Math.max(0, hitFlash - (delta ?? 0.016) * HIT_FLASH_DECAY_RATE);
+      }
+      const pulseScale = reducedMotion ? 1 : 1 + hitFlash * 0.24;
 
       // 1. Body Mesh
       const body = meshes[enemy.type ?? 'Drone'] ?? meshes.Drone;
@@ -75,7 +120,7 @@ export const InstancedEnemies: React.FC = () => {
         const bodyIndex = body.count++;
         dummy.position.set(px, py + scale + 0.1, pz);
         dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(scale, scale, scale);
+        dummy.scale.set(scale * pulseScale, scale * pulseScale, scale * pulseScale);
         dummy.updateMatrix();
         body.setMatrixAt(bodyIndex, dummy.matrix);
 
@@ -88,6 +133,11 @@ export const InstancedEnemies: React.FC = () => {
           baseColor = '#00ffff';
         }
         TEMP_COLOR.set(baseColor).multiplyScalar(2.5);
+        if (hitFlash > 0) {
+          TEMP_COLOR.lerp(FLASH_COLOR, Math.min(1, hitFlash * 0.85)).multiplyScalar(
+            1 + hitFlash * 0.75,
+          );
+        }
         body.setColorAt(bodyIndex, TEMP_COLOR);
       }
 
@@ -119,16 +169,19 @@ export const InstancedEnemies: React.FC = () => {
       }
 
       // 3. Ring Mesh
-      if (meshes.ring != null) {
-        dummy.position.set(px, py + scale + 0.1, pz);
-        dummy.scale.set(scale * 2.0, scale * 2.0, scale * 2.0);
-        dummy.rotation.set(time * 2, time, 0);
-        dummy.updateMatrix();
-        meshes.ring.setMatrixAt(i, dummy.matrix);
-
-        TEMP_COLOR.set(enemy.config.color).multiplyScalar(0.6);
-        meshes.ring.setColorAt(i, TEMP_COLOR);
-      }
+      updateEnemyRing(
+        i,
+        enemy,
+        dummy,
+        meshes.ring,
+        px,
+        py,
+        pz,
+        scale,
+        time,
+        hitFlash,
+        reducedMotion,
+      );
     },
   });
 
