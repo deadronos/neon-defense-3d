@@ -1,7 +1,33 @@
 import { SynthArpScheduler, type ArpSchedulerOptions } from './internal/synthArp';
 import { SfxBufferCache, type SfxBufferFactory } from './internal/synthBuffers';
+import { clamp, computeDistanceGain, computeStereoPan, type SfxPlayOptions } from './spatialAudio';
 
 export const DEFAULT_VOLUMES = { masterVolume: 0.5, sfxVolume: 1, musicVolume: 0.45 } as const;
+
+const MAX_GLOBAL_VOICES = 8;
+
+const SFX_PRIORITY: Record<string, number> = {
+  lifeLost: 4,
+  wave: 4,
+  error: 3,
+  build: 2,
+  sell: 2,
+  click: 2,
+  kill: 2,
+  impact: 1,
+  shoot: 1,
+};
+
+interface ActiveVoice {
+  name: string;
+  source: AudioBufferSourceNode;
+  gainNode: GainNode | null;
+  pannerNode: StereoPannerNode | null;
+  startedAt: number;
+  duration: number;
+  priority: number;
+  ended: boolean;
+}
 
 const SFX_FACTORY: SfxBufferFactory = {
   shoot: (ctx) => Synth.makeShootBuffer(ctx),
@@ -36,6 +62,7 @@ export class Synth {
   private musicVolume: number = DEFAULT_VOLUMES.musicVolume;
   private reverbMix = 0.12;
   private readonly voices = new Map<string, { active: number; lastStarted: number }>();
+  private activeVoices: ActiveVoice[] = [];
 
   private initialize() {
     if (this.ctx) return;
@@ -200,8 +227,63 @@ export class Synth {
     if (this.reverbSend) this.reverbSend.gain.value = this.reverbMix;
   }
 
-  playSFX(name: string) {
+  private cleanupVoice(activeVoice: ActiveVoice) {
+    if (activeVoice.ended) return;
+    activeVoice.ended = true;
+    const stats = this.voices.get(activeVoice.name);
+    if (stats && stats.active > 0) {
+      stats.active--;
+    }
+    this.safeDisconnect(activeVoice.source);
+    this.safeDisconnect(activeVoice.gainNode);
+    this.safeDisconnect(activeVoice.pannerNode);
+  }
+
+  private pruneActiveVoices(now: number) {
+    if (this.activeVoices.length === 0) return;
+    const remaining: ActiveVoice[] = [];
+    for (const activeVoice of this.activeVoices) {
+      if (activeVoice.ended || now - activeVoice.startedAt >= activeVoice.duration + 0.05) {
+        this.cleanupVoice(activeVoice);
+      } else {
+        remaining.push(activeVoice);
+      }
+    }
+    this.activeVoices = remaining;
+  }
+
+  private stealLowestPriorityVoice(incomingPriority: number): boolean {
+    let stealIndex = -1;
+    for (let i = 0; i < this.activeVoices.length; i++) {
+      const candidate = this.activeVoices[i];
+      if (candidate.priority > incomingPriority) continue;
+      if (
+        stealIndex === -1 ||
+        candidate.priority < this.activeVoices[stealIndex].priority ||
+        (candidate.priority === this.activeVoices[stealIndex].priority &&
+          candidate.startedAt < this.activeVoices[stealIndex].startedAt)
+      ) {
+        stealIndex = i;
+      }
+    }
+    if (stealIndex === -1) return false;
+    const [stolen] = this.activeVoices.splice(stealIndex, 1);
+    if (stolen.gainNode) {
+      stolen.gainNode.gain.value = 0;
+    }
+    try {
+      stolen.source.stop();
+    } catch {
+      /* already stopped */
+    }
+    this.cleanupVoice(stolen);
+    return true;
+  }
+
+  // eslint-disable-next-line complexity
+  playSFX(name: string, options?: SfxPlayOptions) {
     if (!Object.hasOwn(SFX_FACTORY, name)) return;
+    if (this.masterVolume <= 0 || this.sfxVolume <= 0) return;
     try {
       this.resume();
     } catch (err) {
@@ -211,11 +293,20 @@ export class Synth {
     const { ctx, sfxGain, sfxBuffers } = this;
     if (!ctx || !sfxGain || !sfxBuffers) return;
 
-    const combat = name === 'shoot' || name === 'impact' || name === 'kill';
     const now = ctx.currentTime;
+    this.pruneActiveVoices(now);
+
+    const combat = name === 'shoot' || name === 'impact' || name === 'kill';
     const voice = this.voices.get(name) ?? { active: 0, lastStarted: -Infinity };
     if (voice.active >= (combat ? 3 : 2) || now - voice.lastStarted < (combat ? 0.025 : 0.06)) {
       return;
+    }
+
+    const priority = SFX_PRIORITY[name] ?? 1;
+    if (this.activeVoices.length >= MAX_GLOBAL_VOICES) {
+      if (!this.stealLowestPriorityVoice(priority)) {
+        return;
+      }
     }
 
     const buffer = sfxBuffers.get(name);
@@ -223,16 +314,87 @@ export class Synth {
 
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    if (combat) source.playbackRate.value = 0.94 + Math.random() * 0.12;
-    source.connect(sfxGain);
-    source.onended = () => {
-      voice.active--;
-      source.disconnect();
+
+    const intensity = options?.intensity !== undefined ? clamp(options.intensity, 0, 1) : 0;
+    if (combat) {
+      source.playbackRate.value = 0.94 + Math.random() * 0.12 + intensity * 0.06;
+    }
+
+    const pan =
+      options?.pan !== undefined
+        ? clamp(options.pan, -1, 1)
+        : options?.position
+          ? computeStereoPan(options.position)
+          : 0;
+    const baseGain =
+      options?.gain !== undefined
+        ? clamp(options.gain, 0.05, 1.25)
+        : options?.position
+          ? computeDistanceGain(options.position)
+          : 1;
+    const polyphonyScale =
+      this.activeVoices.length >= 4 ? 1 / Math.sqrt((this.activeVoices.length + 1) / 4) : 1;
+    const voiceGainValue = clamp(baseGain * polyphonyScale, 0.05, 1.15);
+
+    let voiceGain: GainNode | null = null;
+    try {
+      if (typeof ctx.createGain === 'function') {
+        voiceGain = ctx.createGain();
+        voiceGain.gain.value = voiceGainValue;
+      }
+    } catch {
+      voiceGain = null;
+    }
+
+    let pannerNode: StereoPannerNode | null = null;
+    if (options?.pan !== undefined || options?.position !== undefined) {
+      try {
+        if (typeof ctx.createStereoPanner === 'function') {
+          pannerNode = ctx.createStereoPanner();
+          pannerNode.pan.value = pan;
+        }
+      } catch {
+        pannerNode = null;
+      }
+    }
+
+    let tail: AudioNode = source;
+    if (voiceGain) {
+      tail.connect(voiceGain);
+      tail = voiceGain;
+    }
+    if (pannerNode) {
+      tail.connect(pannerNode);
+      tail = pannerNode;
+    }
+    tail.connect(sfxGain);
+
+    const duration =
+      typeof buffer.duration === 'number' && buffer.duration > 0 ? buffer.duration : 0.2;
+    const activeVoice: ActiveVoice = {
+      name,
+      source,
+      gainNode: voiceGain,
+      pannerNode,
+      startedAt: now,
+      duration,
+      priority,
+      ended: false,
     };
+
+    source.onended = () => {
+      const idx = this.activeVoices.indexOf(activeVoice);
+      if (idx !== -1) {
+        this.activeVoices.splice(idx, 1);
+      }
+      this.cleanupVoice(activeVoice);
+    };
+
     source.start();
     voice.active++;
     voice.lastStarted = now;
     this.voices.set(name, voice);
+    this.activeVoices.push(activeVoice);
   }
 
   // Simple procedural music sequencer could go here,
@@ -256,7 +418,12 @@ export class Synth {
 
   startMusic() {
     if (this.isPlayingMusic) return;
-    this.resume();
+    try {
+      this.resume();
+    } catch (err) {
+      console.warn('[AUDIO] Could not initialize music:', err);
+      return;
+    }
     const { ctx, musicGain } = this;
     if (!ctx || !musicGain) return;
     this.isPlayingMusic = true;

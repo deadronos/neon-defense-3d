@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { MAP_WIDTH, MAP_HEIGHT, TILE_SIZE } from '../../constants';
 import { useGameCallbacks, useUiSelector } from '../gameContexts';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
+import { useAdaptiveQualityStore } from '../perf/adaptiveQualityStore';
+import { resolveEffectiveQualityProfile } from '../perf/dprTuning';
 import { RogueliteManager } from '../RogueliteManager';
 import { StarField } from '../StarField';
 
@@ -23,7 +25,11 @@ export const SceneContent = () => {
   const { removeEffect } = useGameCallbacks();
   const graphicsQuality = useUiSelector((state) => state.ui.graphicsQuality);
   const reducedMotion = usePrefersReducedMotion();
-  const isHigh = graphicsQuality === 'high';
+  const adaptiveTier = useAdaptiveQualityStore((state) => state.tier);
+  const qualityProfile = React.useMemo(
+    () => resolveEffectiveQualityProfile(adaptiveTier, graphicsQuality, reducedMotion),
+    [adaptiveTier, graphicsQuality, reducedMotion],
+  );
   const chromaticOffset = React.useMemo(() => new THREE.Vector2(0.002, 0.002), []);
 
   const offsetX = (-MAP_WIDTH * TILE_SIZE) / 2 + TILE_SIZE / 2;
@@ -31,7 +37,7 @@ export const SceneContent = () => {
 
   return (
     <>
-      <StarField count={isHigh ? 3000 : 1200} />
+      <StarField count={qualityProfile.starCount} />
 
       <GameLoopBridge />
       <RogueliteManager />
@@ -41,10 +47,13 @@ export const SceneContent = () => {
       <group position={[offsetX, 0, offsetZ]}>
         <SynergyLinks />
         <InstancedTowers />
-        {isHigh ? <InstancedTrails /> : null}
+        {qualityProfile.enableTrails ? <InstancedTrails /> : null}
         <InstancedEnemies />
         <InstancedProjectiles />
-        <InstancedExplosions remove={removeEffect} />
+        <InstancedExplosions
+          remove={removeEffect}
+          particleDensity={qualityProfile.particleDensity}
+        />
       </group>
 
       <OrbitControls
@@ -56,16 +65,27 @@ export const SceneContent = () => {
       />
 
       {/* Post Processing */}
-      {isHigh ? (
+      {qualityProfile.enablePostProcessing ? (
         <EffectComposer enableNormalPass={false}>
-          <Bloom luminanceThreshold={1} mipmapBlur intensity={1.5} radius={0.6} />
-          <Vignette eskil={false} offset={0.1} darkness={1.1} />
-          {!reducedMotion && (
+          <Bloom
+            luminanceThreshold={1}
+            mipmapBlur
+            intensity={qualityProfile.tier === 'high' ? 1.5 : 1.0}
+            radius={qualityProfile.tier === 'high' ? 0.6 : 0.4}
+          />
+          {qualityProfile.tier === 'high' ? (
+            <Vignette eskil={false} offset={0.1} darkness={1.1} />
+          ) : (
+            <></>
+          )}
+          {qualityProfile.tier === 'high' && !reducedMotion ? (
             <ChromaticAberration
               offset={chromaticOffset}
               radialModulation={false}
               modulationOffset={0}
             />
+          ) : (
+            <></>
           )}
         </EffectComposer>
       ) : null}
