@@ -29,8 +29,11 @@ export const serializeCheckpoint = (ui: UiState, engine: EngineState): SaveV1 =>
       ...(ui.gameMode === 'ROGUELITE' && {
         roguePhase: ui.roguePhase,
         customMapSeed: ui.customMapSeed,
-        customMapLayout: ui.customMapLayout,
       }),
+      ...(ui.currentMapIndex < 0 &&
+        ui.customMapLayout != null && {
+          customMapLayout: ui.customMapLayout,
+        }),
       money: clampMin(coerceInt(ui.money, 150), 0),
       lives: clampMin(coerceInt(ui.lives, 20), 0),
       totalEarned,

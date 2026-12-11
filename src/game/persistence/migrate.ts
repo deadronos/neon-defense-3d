@@ -66,7 +66,7 @@ export const migrateSave = (input: unknown): MigrateResult => {
   const { gameMode, roguePhase, customMapSeed, customMapLayout } = metadata;
   const currentMapIndexRaw = coerceInt(uiIn?.currentMapIndex, 0);
   const currentMapIndex =
-    gameMode === 'ROGUELITE' && currentMapIndexRaw === -1
+    (gameMode === 'ROGUELITE' || customMapLayout != null) && currentMapIndexRaw === -1
       ? -1
       : normalizeMapIndex(currentMapIndexRaw, warnings);
 

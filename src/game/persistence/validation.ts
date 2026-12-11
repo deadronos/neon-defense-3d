@@ -49,7 +49,8 @@ const validateUi = (ui: Record<string, unknown>, errors: string[]) => {
   if (
     typeof currentMapIndex !== 'number' ||
     !Number.isInteger(currentMapIndex) ||
-    (currentMapIndex < 0 && !(currentMapIndex === -1 && ui.gameMode === 'ROGUELITE'))
+    (currentMapIndex < 0 &&
+      !(currentMapIndex === -1 && (ui.gameMode === 'ROGUELITE' || ui.customMapLayout != null)))
   ) {
     errors.push('ui.currentMapIndex must be a nonnegative integer or -1 for Roguelite.');
   }

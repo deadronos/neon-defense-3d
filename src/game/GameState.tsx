@@ -56,6 +56,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
     startRogueliteRun,
     nextRoguePhase,
     setCustomMapLayout,
+    startCustomMap,
   } = useGameActions({
     getRuntime,
     dispatch,
@@ -114,6 +115,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
         startRogueliteRun,
         nextRoguePhase,
         setCustomMapLayout,
+        startCustomMap,
       }),
     [
       gameState,
@@ -145,6 +147,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
       startRogueliteRun,
       nextRoguePhase,
       setCustomMapLayout,
+      startCustomMap,
     ],
   );
 

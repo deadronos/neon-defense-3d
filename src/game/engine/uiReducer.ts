@@ -60,7 +60,8 @@ export type UiAction =
   | { type: 'setGameMode'; mode: 'CLASSIC' | 'ROGUELITE' }
   | { type: 'startRogueliteRun'; seed: string }
   | { type: 'nextRoguePhase'; seed: string; layout: number[][] | null }
-  | { type: 'setCustomMapLayout'; layout: number[][] };
+  | { type: 'setCustomMapLayout'; layout: number[][] }
+  | { type: 'startCustomMap'; layout: number[][] };
 
 export const createInitialUiState = (): UiState => ({
   money: 150,
@@ -269,6 +270,27 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
       };
     case 'setCustomMapLayout':
       return { ...state, customMapLayout: action.layout };
+    case 'startCustomMap':
+      return {
+        ...state,
+        gameMode: 'CLASSIC',
+        roguePhase: 1,
+        roguePhaseCompleted: false,
+        customMapSeed: null,
+        customMapLayout: action.layout.map((row) => [...row]),
+        sessionNonce: state.sessionNonce + 1,
+        gameStatus: 'playing',
+        lives: MAX_LIVES,
+        money: startingMoney(state),
+        wave: 1,
+        waveStartedNonce: 0,
+        lastWaveStartedWave: 0,
+        currentMapIndex: -1,
+        totalDamageDealt: 0,
+        totalCurrencyEarned: 0,
+        selectedEntityId: null,
+        selectedTower: null,
+      };
     default:
       return state;
   }

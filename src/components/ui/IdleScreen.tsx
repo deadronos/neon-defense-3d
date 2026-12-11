@@ -3,12 +3,14 @@ import React from 'react';
 interface IdleScreenProps {
   onStart: () => void;
   onOpenTechTree?: () => void;
+  onOpenMapEditor?: () => void;
   onStartRoguelite?: (seed: string) => void;
 }
 
 export const IdleScreen: React.FC<IdleScreenProps> = ({
   onStart,
   onOpenTechTree,
+  onOpenMapEditor,
   onStartRoguelite,
 }) => {
   const [seed, setSeed] = React.useState('');
@@ -42,13 +44,25 @@ export const IdleScreen: React.FC<IdleScreenProps> = ({
             </span>
           </button>
 
-          {onOpenTechTree ? (
-            <button
-              onClick={onOpenTechTree}
-              className="px-8 py-2 bg-transparent border-b border-cyan-500/30 text-cyan-400 hover:text-cyan-200 hover:border-cyan-400 transition-colors tracking-widest text-sm font-bold uppercase"
-            >
-              Research Lab
-            </button>
+          {onOpenTechTree || onOpenMapEditor ? (
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              {onOpenTechTree ? (
+                <button
+                  onClick={onOpenTechTree}
+                  className="px-8 py-2 bg-transparent border-b border-cyan-500/30 text-cyan-400 hover:text-cyan-200 hover:border-cyan-400 transition-colors tracking-widest text-sm font-bold uppercase"
+                >
+                  Research Lab
+                </button>
+              ) : null}
+              {onOpenMapEditor ? (
+                <button
+                  onClick={onOpenMapEditor}
+                  className="px-8 py-2 bg-transparent border-b border-purple-500/30 text-purple-300 hover:text-purple-100 hover:border-purple-400 transition-colors tracking-widest text-sm font-bold uppercase"
+                >
+                  Map Editor
+                </button>
+              ) : null}
+            </div>
           ) : null}
 
           <div className="w-full h-px bg-cyan-900/30 my-2" />

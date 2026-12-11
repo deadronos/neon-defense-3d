@@ -9,6 +9,7 @@ import { BuildMenu } from './ui/BuildMenu';
 import { GameOverScreen } from './ui/GameOverScreen';
 import { IdleScreen } from './ui/IdleScreen';
 import { KillStreakAnnouncer } from './ui/KillStreakAnnouncer';
+import { MapEditorModal } from './ui/MapEditorModal';
 import { SettingsModal } from './ui/SettingsModal';
 import { TopBar } from './ui/TopBar';
 import { UpgradeInspector } from './ui/UpgradeInspector';
@@ -18,32 +19,41 @@ import { VictoryPopup } from './VictoryPopup';
 interface MenuOverlayProps {
   victory: boolean;
   showTechTree: boolean;
+  showMapEditor: boolean;
   restoreFocusTo: Element | null;
   onStart: () => void;
   onStartRoguelite: (seed: string) => void;
   onOpenTechTree: () => void;
   onCloseTechTree: () => void;
+  onOpenMapEditor: () => void;
+  onCloseMapEditor: () => void;
+  onPlayCustomMap: (layout: number[][]) => void;
   onStartNextSector: () => void;
 }
 
 const MenuOverlay = ({
   victory,
   showTechTree,
+  showMapEditor,
   restoreFocusTo,
   onStart,
   onStartRoguelite,
   onOpenTechTree,
   onCloseTechTree,
+  onOpenMapEditor,
+  onCloseMapEditor,
+  onPlayCustomMap,
   onStartNextSector,
 }: MenuOverlayProps) => (
   <>
-    <div inert={showTechTree}>
+    <div inert={showTechTree || showMapEditor}>
       {victory ? (
         <VictoryPopup onOpenTechTree={onOpenTechTree} />
       ) : (
         <IdleScreen
           onStart={onStart}
           onOpenTechTree={onOpenTechTree}
+          onOpenMapEditor={onOpenMapEditor}
           onStartRoguelite={onStartRoguelite}
         />
       )}
@@ -54,6 +64,13 @@ const MenuOverlay = ({
         restoreFocusTo={restoreFocusTo}
         actionLabel={victory ? 'WARP TO NEXT SECTOR' : undefined}
         onAction={victory ? onStartNextSector : undefined}
+      />
+    )}
+    {showMapEditor && (
+      <MapEditorModal
+        onClose={onCloseMapEditor}
+        onPlayMap={onPlayCustomMap}
+        restoreFocusTo={restoreFocusTo}
       />
     )}
   </>
@@ -81,9 +98,11 @@ export const UI = () => {
     gameSpeed,
     setGameSpeed,
     startRogueliteRun,
+    startCustomMap,
   } = useGameUi();
 
   const [showTechTree, setShowTechTree] = useState(false);
+  const [showMapEditor, setShowMapEditor] = useState(false);
   const [settingsSpeed, setSettingsSpeed] = useState<number | null>(null);
   const showSettings = settingsSpeed !== null;
   const lastSpeed = useRef(1);
@@ -97,8 +116,17 @@ export const UI = () => {
     previousModalFocus.current = document.activeElement;
     setShowTechTree(true);
   };
+  const openMapEditor = () => {
+    previousModalFocus.current = document.activeElement;
+    setShowMapEditor(true);
+  };
   const closeSettings = () => setSettingsSpeed(null);
   const closeTechTree = () => setShowTechTree(false);
+  const closeMapEditor = () => setShowMapEditor(false);
+  const playCustomMap = (layout: number[][]) => {
+    setShowMapEditor(false);
+    startCustomMap(layout);
+  };
 
   const togglePause = () => {
     if (gameSpeed !== 0) lastSpeed.current = gameSpeed;
@@ -114,6 +142,7 @@ export const UI = () => {
   const dismiss = () => {
     if (showSettings) closeSettings();
     else if (showTechTree) closeTechTree();
+    else if (showMapEditor) closeMapEditor();
     else if (selectedTowerEntity) setSelectedEntityId(null);
     else if (selectedTower) setSelectedTower(null);
   };
@@ -138,6 +167,7 @@ export const UI = () => {
 
   useEffect(() => {
     setShowTechTree(false);
+    setShowMapEditor(false);
     setSettingsSpeed(null);
   }, [gameState.gameStatus]);
 
@@ -151,11 +181,15 @@ export const UI = () => {
       <MenuOverlay
         victory={victory}
         showTechTree={showTechTree}
+        showMapEditor={showMapEditor}
         restoreFocusTo={previousModalFocus.current}
         onStart={startGame}
         onStartRoguelite={startRogueliteRun}
         onOpenTechTree={openTechTree}
         onCloseTechTree={closeTechTree}
+        onOpenMapEditor={openMapEditor}
+        onCloseMapEditor={closeMapEditor}
+        onPlayCustomMap={playCustomMap}
         onStartNextSector={startNextSector}
       />
     );
@@ -174,7 +208,9 @@ export const UI = () => {
           location={
             gameState.gameMode === 'ROGUELITE'
               ? `PHASE ${gameState.roguePhase}`
-              : `SECTOR ${gameState.currentMapIndex + 1}`
+              : gameState.currentMapIndex < 0
+                ? 'CUSTOM MAP'
+                : `SECTOR ${gameState.currentMapIndex + 1}`
           }
           seed={gameState.gameMode === 'ROGUELITE' ? gameState.customMapSeed : null}
           onSkipWave={skipWave}
