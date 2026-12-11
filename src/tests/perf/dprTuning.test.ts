@@ -2,7 +2,15 @@
 
 import { describe, it, expect } from 'vitest';
 
-import { computeNextDpr, type DprTuning } from '../../game/perf/dprTuning';
+import {
+  computeNextDpr,
+  DEFAULT_QUALITY_TIER_TUNING,
+  INITIAL_QUALITY_TIER_STATE,
+  resolveEffectiveQualityProfile,
+  stepAdaptiveQuality,
+  type DprTuning,
+  type QualityTierState,
+} from '../../game/perf/dprTuning';
 
 const TUNING: DprTuning = {
   targetFps: 60,
@@ -52,5 +60,92 @@ describe('computeNextDpr', () => {
     expect(computeNextDpr(1.0, Number.NaN, TUNING)).toBe(1.0);
     expect(computeNextDpr(1.0, Number.POSITIVE_INFINITY, TUNING)).toBe(1.0);
     expect(computeNextDpr(1.0, Number.NEGATIVE_INFINITY, TUNING)).toBe(1.0);
+  });
+});
+
+describe('stepAdaptiveQuality', () => {
+  it('ignores transient low FPS and steps down only after sustained low FPS', () => {
+    let state = INITIAL_QUALITY_TIER_STATE;
+
+    state = stepAdaptiveQuality(state, 45, 1.0);
+    expect(state.tier).toBe('high');
+    expect(state.degradeStreak).toBe(1);
+
+    // Deadband FPS resets the degrade streak
+    state = stepAdaptiveQuality(state, 54, 1.0);
+    expect(state.tier).toBe('high');
+    expect(state.degradeStreak).toBe(0);
+
+    for (let i = 0; i < DEFAULT_QUALITY_TIER_TUNING.degradeChecks; i += 1) {
+      state = stepAdaptiveQuality(state, 44, 0.9);
+    }
+    expect(state.tier).toBe('medium');
+
+    for (let i = 0; i < DEFAULT_QUALITY_TIER_TUNING.degradeChecks; i += 1) {
+      state = stepAdaptiveQuality(state, 44, 0.7);
+    }
+    expect(state.tier).toBe('low');
+  });
+
+  it('steps down immediately under critical FPS', () => {
+    const mediumState = stepAdaptiveQuality(
+      INITIAL_QUALITY_TIER_STATE,
+      DEFAULT_QUALITY_TIER_TUNING.criticalFpsThreshold,
+      1.0,
+    );
+    expect(mediumState.tier).toBe('medium');
+
+    const lowState = stepAdaptiveQuality(mediumState, 20, 0.6);
+    expect(lowState.tier).toBe('low');
+  });
+
+  it('requires sustained healthy FPS and recovered DPR before stepping up', () => {
+    let state: QualityTierState = { tier: 'low', degradeStreak: 0, recoveryStreak: 0 };
+
+    // Healthy FPS but DPR below recovery floor does not step up
+    for (let i = 0; i < DEFAULT_QUALITY_TIER_TUNING.recoveryChecks + 2; i += 1) {
+      state = stepAdaptiveQuality(state, 60, 0.6);
+    }
+    expect(state.tier).toBe('low');
+
+    // Healthy FPS with recovered DPR steps up after recoveryChecks
+    for (let i = 0; i < DEFAULT_QUALITY_TIER_TUNING.recoveryChecks - 1; i += 1) {
+      state = stepAdaptiveQuality(state, 60, 0.9);
+    }
+    expect(state.tier).toBe('low');
+
+    state = stepAdaptiveQuality(state, 60, 0.9);
+    expect(state.tier).toBe('medium');
+
+    for (let i = 0; i < DEFAULT_QUALITY_TIER_TUNING.recoveryChecks; i += 1) {
+      state = stepAdaptiveQuality(state, 60, 1.0);
+    }
+    expect(state.tier).toBe('high');
+  });
+
+  it('ignores non-finite FPS values', () => {
+    const state = { tier: 'medium' as const, degradeStreak: 1, recoveryStreak: 2 };
+    expect(stepAdaptiveQuality(state, Number.NaN, 1.0)).toBe(state);
+    expect(stepAdaptiveQuality(state, Number.POSITIVE_INFINITY, 1.0)).toBe(state);
+  });
+});
+
+describe('resolveEffectiveQualityProfile', () => {
+  it('forces low quality when user graphics preset is low', () => {
+    const profile = resolveEffectiveQualityProfile('high', 'low', false);
+    expect(profile.tier).toBe('low');
+    expect(profile.enablePostProcessing).toBe(false);
+    expect(profile.enableBloom).toBe(false);
+    expect(profile.enableTrails).toBe(false);
+    expect(profile.particleDensity).toBe(0.25);
+  });
+
+  it('caps particle density when reduced motion is enabled', () => {
+    const highReduced = resolveEffectiveQualityProfile('high', 'high', true);
+    expect(highReduced.tier).toBe('high');
+    expect(highReduced.particleDensity).toBe(0.5);
+
+    const lowReduced = resolveEffectiveQualityProfile('low', 'high', true);
+    expect(lowReduced.particleDensity).toBe(0.25);
   });
 });

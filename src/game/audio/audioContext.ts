@@ -1,7 +1,9 @@
 import { createContext } from 'react';
 
+import type { SfxPlayOptions } from './spatialAudio';
+
 export interface AudioContextValue {
-  playSFX: (name: string) => void;
+  playSFX: (name: string, options?: SfxPlayOptions) => void;
   setMasterVolume: (val: number) => void;
   setSFXVolume: (val: number) => void;
   setMusicVolume: (val: number) => void;

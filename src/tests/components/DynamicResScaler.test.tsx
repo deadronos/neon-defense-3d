@@ -2,6 +2,7 @@ import { render, act, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 
 import { DynamicResScaler } from '../../game/components/DynamicResScaler';
+import { useAdaptiveQualityStore } from '../../game/perf/adaptiveQualityStore';
 
 let frameCallback: (() => void) | null = null;
 const setDpr = vi.fn();
@@ -20,6 +21,7 @@ describe('DynamicResScaler', () => {
   beforeEach(() => {
     frameCallback = null;
     setDpr.mockClear();
+    useAdaptiveQualityStore.getState().resetAdaptiveTier();
     now = 0;
     nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => now);
   });
@@ -98,5 +100,33 @@ describe('DynamicResScaler', () => {
     });
 
     expect(setDpr).toHaveBeenCalledTimes(1);
+  });
+
+  it('scales adaptive quality tier down under sustained low FPS and recovers under healthy FPS', () => {
+    const { unmount } = render(<DynamicResScaler />);
+    expect(useAdaptiveQualityStore.getState().tier).toBe('high');
+
+    // Sustained 25 FPS triggers medium then low quality tier
+    act(() => {
+      for (let i = 0; i < 50; i += 1) {
+        now += 1000 / 25;
+        frameCallback?.();
+      }
+    });
+    expect(useAdaptiveQualityStore.getState().tier).toBe('low');
+    expect(useAdaptiveQualityStore.getState().enablePostProcessing).toBe(false);
+    expect(useAdaptiveQualityStore.getState().particleDensity).toBe(0.25);
+
+    // Sustained 60 FPS recovers DPR and steps back up through medium to high
+    act(() => {
+      for (let i = 0; i < 60 * 15; i += 1) {
+        now += 1000 / 60;
+        frameCallback?.();
+      }
+    });
+    expect(useAdaptiveQualityStore.getState().tier).toBe('high');
+
+    unmount();
+    expect(useAdaptiveQualityStore.getState().tier).toBe('high');
   });
 });

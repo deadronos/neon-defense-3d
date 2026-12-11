@@ -9,6 +9,8 @@ import { spawnExplosion } from './effects/spawners';
 import { ensureInstanceColor, TEMP_COLOR } from './instancing/instancedUtils';
 import { ParticlePool } from './instancing/ParticlePool';
 
+const BASE_EXPLOSION_PARTICLES = 20;
+const MIN_EXPLOSION_PARTICLES = 4;
 const MAX_SHOCKWAVES = 64;
 const SHOCKWAVE_DEFAULT_DURATION = 0.45;
 const SHOCKWAVE_ROTATION_X = -Math.PI / 2;
@@ -83,7 +85,8 @@ const updateShockwaveRings = (
 
 export const InstancedExplosions: React.FC<{
   remove: (id: string) => void;
-}> = ({ remove }) => {
+  particleDensity?: number;
+}> = ({ remove, particleDensity = 1 }) => {
   const renderStateRef = useRenderState();
   const reducedMotion = usePrefersReducedMotion();
   const meshRef = useRef<THREE.InstancedMesh>(null);
@@ -127,11 +130,16 @@ export const InstancedExplosions: React.FC<{
 
     const effects = renderStateRef.current.effects;
 
+    const effectiveDensity = reducedMotion ? Math.min(particleDensity, 0.4) : particleDensity;
+    const particleCount = Math.max(
+      MIN_EXPLOSION_PARTICLES,
+      Math.round(BASE_EXPLOSION_PARTICLES * Math.max(0.1, Math.min(1, effectiveDensity))),
+    );
+
     for (const effect of effects) {
       if (!processedRef.current.has(effect.id)) {
         processedRef.current.add(effect.id);
         const colorHex = effect.color ?? '#ff0000';
-        const particleCount = reducedMotion ? 8 : 20;
         spawnExplosion(
           pool,
           effect.position,

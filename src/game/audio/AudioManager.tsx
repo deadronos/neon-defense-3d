@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { AudioManagerContext, type AudioContextValue } from './audioContext';
+import type { SfxPlayOptions } from './spatialAudio';
 import { DEFAULT_VOLUMES, synth } from './Synth';
 
-const playSFX = (name: string) => {
-  synth.playSFX(name);
+const playSFX = (name: string, options?: SfxPlayOptions) => {
+  synth.playSFX(name, options);
 };
 
 const VOLUME_STORAGE_KEY = 'neon-defense:audio-volumes';

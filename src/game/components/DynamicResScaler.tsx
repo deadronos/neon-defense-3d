@@ -1,7 +1,14 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 
-import { computeNextDpr, type DprTuning } from '../perf/dprTuning';
+import { useAdaptiveQualityStore } from '../perf/adaptiveQualityStore';
+import {
+  computeNextDpr,
+  INITIAL_QUALITY_TIER_STATE,
+  stepAdaptiveQuality,
+  type DprTuning,
+  type QualityTierState,
+} from '../perf/dprTuning';
 import { useFrameStats } from '../perf/useFrameStats';
 
 const TUNING: DprTuning = {
@@ -21,12 +28,19 @@ export const DynamicResScaler = () => {
   const dprRef = useRef(TUNING.maxDpr);
   const lastCheckRef = useRef(0);
   const recoveryChecksRef = useRef(0);
+  const qualityStateRef = useRef<QualityTierState>(INITIAL_QUALITY_TIER_STATE);
 
   useEffect(() => {
     const start = performance.now();
     stats.recordFrame(start);
     lastCheckRef.current = start;
+    qualityStateRef.current = INITIAL_QUALITY_TIER_STATE;
+    useAdaptiveQualityStore.getState().resetAdaptiveTier();
     setDpr(dprRef.current);
+
+    return () => {
+      useAdaptiveQualityStore.getState().resetAdaptiveTier();
+    };
   }, [setDpr, stats]);
 
   useFrame(() => {
@@ -41,11 +55,18 @@ export const DynamicResScaler = () => {
 
     const next = computeNextDpr(dprRef.current, stats.fps, TUNING);
     recoveryChecksRef.current = next > dprRef.current ? recoveryChecksRef.current + 1 : 0;
-    if (next > dprRef.current && recoveryChecksRef.current < RECOVERY_CHECKS) return;
-    if (next !== dprRef.current) {
+    const canApplyDpr = !(next > dprRef.current && recoveryChecksRef.current < RECOVERY_CHECKS);
+    if (canApplyDpr && next !== dprRef.current) {
       recoveryChecksRef.current = 0;
       dprRef.current = next;
       setDpr(next);
+    }
+
+    const prevTier = qualityStateRef.current.tier;
+    const nextQuality = stepAdaptiveQuality(qualityStateRef.current, stats.fps, dprRef.current);
+    qualityStateRef.current = nextQuality;
+    if (nextQuality.tier !== prevTier) {
+      useAdaptiveQualityStore.getState().setAdaptiveTier(nextQuality.tier);
     }
   });
 

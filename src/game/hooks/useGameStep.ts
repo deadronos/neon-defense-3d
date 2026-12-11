@@ -2,6 +2,11 @@ import { useCallback, useRef } from 'react';
 
 import { TILE_SIZE } from '../../constants';
 import { UpgradeType } from '../../types';
+import {
+  computeCombatIntensity,
+  resolveSpatialSfxOptions,
+  type SfxPlayOptions,
+} from '../audio/spatialAudio';
 import { stepEngine } from '../engine/step';
 import type { EngineCache } from '../engine/step';
 import type { EngineVector2 } from '../engine/types';
@@ -10,7 +15,7 @@ import type { RenderStateStoreState } from '../stores/renderStateStore';
 import type { RuntimeAction, RuntimeState } from '../stores/runtimeReducer';
 import type { buildEnemyTypeMap } from '../transforms';
 
-type PlaySfx = (id: string) => void;
+type PlaySfx = (id: string, options?: SfxPlayOptions) => void;
 
 interface UseGameStepParams {
   getRuntime: () => RuntimeState;
@@ -84,21 +89,29 @@ export const useGameStep = ({
       // Process engine events for Audio
       if (result.events.immediate.length > 0 || result.events.deferred.length > 0) {
         const allEvents = [...result.events.immediate, ...result.events.deferred];
+        const combatIntensity = computeCombatIntensity(
+          result.state.enemies.length,
+          result.state.projectiles.length,
+          allEvents.length,
+        );
 
         // Kill Streak Logic
         let killsThisTick = 0;
         for (const e of allEvents) {
           if (e.type === 'EffectSpawned') {
-            playSFX('impact');
+            const effect = result.state.effects.find((item) => item.id === e.effectId);
+            playSFX('impact', resolveSpatialSfxOptions(effect?.position, combatIntensity));
           } else if (e.type === 'ProjectileFired') {
-            playSFX('shoot');
+            const projectile = result.state.projectiles.find((item) => item.id === e.projectileId);
+            playSFX('shoot', resolveSpatialSfxOptions(projectile?.origin, combatIntensity));
           } else if (e.type === 'EnemyKilled') {
-            playSFX('kill');
+            const enemyPos = engineCacheRef.current.enemyPositions.get(e.enemyId);
+            playSFX('kill', resolveSpatialSfxOptions(enemyPos, combatIntensity));
             killsThisTick++;
           } else if (e.type === 'WaveStarted') {
-            playSFX('wave');
+            playSFX('wave', { intensity: combatIntensity });
           } else if (e.type === 'LivesLost') {
-            playSFX('lifeLost');
+            playSFX('lifeLost', { intensity: combatIntensity });
           }
         }
 
