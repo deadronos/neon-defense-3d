@@ -38,7 +38,9 @@ const setTowerTargetingMode = (
   const tower = state.engine.towers.find((item) => item.id === id);
   if (!tower || (tower.targetingMode ?? 'first') === mode) return state;
   const towers = state.engine.towers.map((item) =>
-    item === tower ? { ...item, targetingMode: mode, targetId: undefined } : item,
+    item === tower
+      ? { ...item, targetingMode: mode, targetId: undefined, lastTargetingMode: mode }
+      : item,
   );
   return { ...state, engine: applyEnginePatch(state.engine, { towers }) };
 };

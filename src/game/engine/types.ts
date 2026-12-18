@@ -43,6 +43,8 @@ export interface EngineTower {
   cooldownRemainingMs?: number;
   targetId?: string;
   targetingMode?: TargetingMode;
+  /** Last targeting mode evaluated for sticky targeting; mode changes invalidate `targetId`. */
+  lastTargetingMode?: TargetingMode;
   activeSynergies?: ActiveSynergy[];
 }
 
