@@ -14,10 +14,16 @@ import {
   applyEnginePatch,
   createInitialEngineState,
   engineReducer,
+  mergePatch,
   removeEffectById,
   resolveEngineTick,
 } from '../../../game/engine/state';
-import type { EngineEnemy, EngineEvents, EngineTickResult } from '../../../game/engine/types';
+import type {
+  EngineEnemy,
+  EngineEvents,
+  EnginePatch,
+  EngineTickResult,
+} from '../../../game/engine/types';
 import { createInitialUiState } from '../../../game/engine/uiReducer';
 
 describe('engine id allocation', () => {
@@ -31,6 +37,62 @@ describe('engine id allocation', () => {
     expect(projectileId).toBe('projectile-1');
     expect(secondEnemy).toBe('enemy-2');
     expect(finalState.idCounters).toEqual({ enemy: 2, tower: 0, projectile: 1, effect: 0 });
+  });
+});
+
+describe('mergePatch', () => {
+  it('applies defined fields from next while ignoring explicit undefined', () => {
+    const base: EnginePatch = {
+      towers: [],
+      projectiles: [],
+      effects: [{ id: 'fx-1', type: 'hit', position: [0, 0, 0] }],
+    };
+    const next: EnginePatch = {
+      towers: undefined,
+      projectiles: [],
+      wave: {
+        wave: 2,
+        phase: 'spawning',
+        enemiesRemainingToSpawn: 3,
+        enemiesAlive: 0,
+        timerMs: 100,
+        spawnIntervalMs: 1000,
+      },
+    };
+
+    const merged = mergePatch(base, next);
+
+    expect(merged.towers).toBe(base.towers);
+    expect(merged.effects).toBe(base.effects);
+    expect(merged.projectiles).toBe(next.projectiles);
+    expect(merged.wave).toBe(next.wave);
+  });
+
+  it('merges partial idCounters key-by-key with next values winning', () => {
+    const merged = mergePatch(
+      { idCounters: { enemy: 2, projectile: 1 } },
+      { idCounters: { projectile: 4, effect: 1 } },
+    );
+
+    expect(merged.idCounters).toEqual({ enemy: 2, projectile: 4, effect: 1 });
+  });
+
+  it('treats an explicit null wave as a defined override', () => {
+    const merged = mergePatch(
+      {
+        wave: {
+          wave: 1,
+          phase: 'active',
+          enemiesRemainingToSpawn: 0,
+          enemiesAlive: 0,
+          timerMs: 0,
+          spawnIntervalMs: 1000,
+        },
+      },
+      { wave: null },
+    );
+
+    expect(merged.wave).toBeNull();
   });
 });
 

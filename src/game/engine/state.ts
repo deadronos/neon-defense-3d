@@ -26,6 +26,25 @@ export const applyEnginePatch = (state: EngineState, patch: EnginePatch): Engine
   pendingEvents: patch.pendingEvents ?? state.pendingEvents,
 });
 
+/**
+ * Combines two patches so values defined in `next` override those in `base`.
+ * Explicit `undefined` fields in `next` leave the base value untouched; partial
+ * `idCounters` are merged key-by-key.
+ */
+export const mergePatch = (base: EnginePatch, next: EnginePatch): EnginePatch => {
+  const merged: EnginePatch = { ...base };
+  if (next.enemies !== undefined) merged.enemies = next.enemies;
+  if (next.towers !== undefined) merged.towers = next.towers;
+  if (next.projectiles !== undefined) merged.projectiles = next.projectiles;
+  if (next.effects !== undefined) merged.effects = next.effects;
+  if (next.wave !== undefined) merged.wave = next.wave;
+  if (next.idCounters !== undefined) {
+    merged.idCounters = { ...base.idCounters, ...next.idCounters };
+  }
+  if (next.pendingEvents !== undefined) merged.pendingEvents = next.pendingEvents;
+  return merged;
+};
+
 export const allocateId = (state: EngineState, key: keyof EngineIdCounters) => {
   const nextValue = state.idCounters[key] + 1;
   const id = `${key}-${nextValue}`;
