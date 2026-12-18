@@ -1,5 +1,5 @@
 import type { TileType, TowerConfig, Vector2 } from './types';
-import { TowerType } from './types';
+import { EnemyTypeName, TowerType } from './types';
 import { gridKey } from './utils/gridKey';
 
 /**
@@ -132,7 +132,7 @@ export const INITIAL_PATH = generatePath(INITIAL_MAP_LAYOUT);
  */
 export const ENEMY_TYPES = {
   BASIC: {
-    name: 'Drone',
+    name: EnemyTypeName.Drone,
     speed: 2.5,
     hpBase: 50,
     shield: 0,
@@ -142,7 +142,7 @@ export const ENEMY_TYPES = {
     abilities: undefined,
   },
   FAST: {
-    name: 'Scout',
+    name: EnemyTypeName.Scout,
     speed: 4.5,
     hpBase: 30,
     shield: 10,
@@ -152,7 +152,7 @@ export const ENEMY_TYPES = {
     abilities: ['dash'],
   },
   TANK: {
-    name: 'Heavy',
+    name: EnemyTypeName.Heavy,
     speed: 1.5,
     hpBase: 150,
     shield: 50,
@@ -162,7 +162,7 @@ export const ENEMY_TYPES = {
     abilities: undefined,
   },
   BOSS: {
-    name: 'Titan',
+    name: EnemyTypeName.Titan,
     speed: 1.0,
     hpBase: 600,
     shield: 200,

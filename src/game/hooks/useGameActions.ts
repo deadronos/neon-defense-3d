@@ -83,7 +83,7 @@ export const useGameActions = ({
       const state = getRuntime();
       const tower = state.engine.towers.find((t) => t.id === id);
       if (tower) {
-        const stats = getTowerStats(tower.type as TowerType, tower.level, {
+        const stats = getTowerStats(tower.type, tower.level, {
           upgrades: state.ui.upgrades,
           metaUpgrades: state.ui.metaProgression.upgrades,
           activeSynergies: tower.activeSynergies,
@@ -249,7 +249,7 @@ export const useGameActions = ({
       const towers = engine.towers;
       let refund = 0;
       for (const t of towers) {
-        refund += calculateTowerRefundValue(t.type as TowerType, t.level);
+        refund += calculateTowerRefundValue(t.type, t.level);
       }
 
       const nextEngine = createInitialEngineState();

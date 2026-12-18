@@ -57,9 +57,7 @@ export interface GameState {
   researchPoints: number;
   totalDamageDealt: number;
   totalCurrencyEarned: number;
-  upgrades: {
-    [key in UpgradeType]?: number; // Level of each upgrade
-  };
+  upgrades: UpgradeLevels;
 
   // Persistent Meta-Progression
   metaProgression: MetaProgressionState;
@@ -88,6 +86,21 @@ export const UpgradeType = {
 
 export type UpgradeType = (typeof UpgradeType)[keyof typeof UpgradeType];
 
+/** Sparse per-upgrade level map keyed by {@link UpgradeType}. */
+export type UpgradeLevels = { [key in UpgradeType]?: number };
+
+/**
+ * Display names for enemy archetypes. Shared by ENEMY_TYPES and engine entities.
+ */
+export const EnemyTypeName = {
+  Drone: 'Drone',
+  Scout: 'Scout',
+  Heavy: 'Heavy',
+  Titan: 'Titan',
+} as const;
+
+export type EnemyTypeName = (typeof EnemyTypeName)[keyof typeof EnemyTypeName];
+
 /**
  * Configuration settings for an enemy type.
  */
@@ -112,7 +125,7 @@ export interface EnemyConfig {
  * Represents an active enemy entity in the game world.
  */
 export interface EnemyEntity {
-  type?: string;
+  type?: EnemyTypeName;
   /** Unique identifier for the enemy instance. */
   id: string;
   /** Configuration settings for this enemy type. */

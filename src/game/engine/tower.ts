@@ -31,12 +31,7 @@ const PROJECTILE_SPAWN_OFFSET_Y = 1.5;
 /** Default projectile speed in world units per second. */
 const PROJECTILE_SPEED = 20;
 
-const getTowerColor = (type: string): string => {
-  const config = Object.prototype.hasOwnProperty.call(TOWER_CONFIGS, type)
-    ? TOWER_CONFIGS[type as unknown as TowerType]
-    : undefined;
-  return config?.color ?? '#ffffff';
-};
+const getTowerColor = (type: TowerType): string => TOWER_CONFIGS[type].color;
 const allocTargetPosition = (
   pool: EngineMutableVector3[] | undefined,
   x: number,
@@ -106,7 +101,7 @@ export const stepTowers = (
     const tower = state.towers.at(index);
     if (tower === undefined) continue;
 
-    const stats = getTowerStats(tower.type as TowerType, tower.level, {
+    const stats = getTowerStats(tower.type, tower.level, {
       activeSynergies: tower.activeSynergies,
       upgrades: context.upgrades,
       metaUpgrades: context.metaUpgrades,

@@ -20,7 +20,7 @@ const mockWaypoints: EngineVector2[] = [
 // Helper to create a dummy enemy
 const createEnemy = (id: string, pathIndex: number, progress: number): EngineEnemy => ({
   id,
-  type: 'BASIC',
+  type: 'Drone',
   pathIndex,
   progress,
   hp: 100,

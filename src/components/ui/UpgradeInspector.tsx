@@ -2,7 +2,7 @@ import React from 'react';
 
 import type { MetaUpgradeLevels } from '../../game/metaProgression';
 import { TargetingMode } from '../../types';
-import type { TowerEntity, UpgradeType } from '../../types';
+import type { TowerEntity, UpgradeLevels } from '../../types';
 import { Card } from '../ui/card';
 
 import { InspectorActions } from './inspector/InspectorActions';
@@ -12,7 +12,7 @@ import { InspectorSynergies } from './inspector/InspectorSynergies';
 
 interface UpgradeInspectorProps {
   selectedTowerEntity: TowerEntity;
-  upgrades: { [key in UpgradeType]?: number };
+  upgrades: UpgradeLevels;
   metaUpgrades?: MetaUpgradeLevels;
   money: number;
   shortcutsEnabled?: boolean;

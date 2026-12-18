@@ -7,9 +7,9 @@ import type {
   EffectEntity,
   EnemyConfig,
   EnemyEntity,
+  EnemyTypeName,
   ProjectileEntity,
   TowerEntity,
-  TowerType,
   WaveState,
 } from '../types';
 
@@ -19,8 +19,8 @@ import type { EngineEnemy, EngineState, EngineVector2 } from './engine/types';
 /**
  * Builds a Map of enemy type names to their configurations.
  */
-export const buildEnemyTypeMap = (): Map<string, EnemyConfig> => {
-  const map = new Map<string, EnemyConfig>();
+export const buildEnemyTypeMap = (): Map<EnemyTypeName, EnemyConfig> => {
+  const map = new Map<EnemyTypeName, EnemyConfig>();
   for (const config of Object.values(ENEMY_TYPES)) {
     map.set(config.name, {
       speed: config.speed,
@@ -56,7 +56,7 @@ export const toWaveState = (engineWave: EngineState['wave']): WaveState | null =
 /* eslint-disable complexity */
 export const toEnemyEntity = (
   enemy: EngineEnemy,
-  enemyTypeMap: Map<string, EnemyConfig>,
+  enemyTypeMap: Map<EnemyTypeName, EnemyConfig>,
   pathWaypoints: readonly EngineVector2[],
 ): EnemyEntity => {
   const baseConfig = enemyTypeMap.get(enemy.type);
@@ -130,7 +130,7 @@ export const toEffectEntity = (effect: EngineState['effects'][number]): EffectEn
  */
 export const toTowerEntity = (tower: EngineState['towers'][number]): TowerEntity => ({
   id: tower.id,
-  type: tower.type as TowerType,
+  type: tower.type,
   gridPos: [tower.gridPosition[0], tower.gridPosition[1]],
   position: [tower.gridPosition[0] * TILE_SIZE, 0.5, tower.gridPosition[1] * TILE_SIZE],
   lastFired: tower.lastFired,

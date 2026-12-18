@@ -162,7 +162,7 @@ describe('selectors keep math in grid space', () => {
   it('derives enemy world positions without three.js', () => {
     const enemy: EngineEnemy = {
       id: 'enemy-1',
-      type: 'basic',
+      type: 'Drone',
       pathIndex: 0,
       progress: 0.5,
       hp: 10,
@@ -175,7 +175,7 @@ describe('selectors keep math in grid space', () => {
   it('interpolates projectiles using enemy selectors', () => {
     const enemy: EngineEnemy = {
       id: 'enemy-2',
-      type: 'basic',
+      type: 'Drone',
       pathIndex: 1,
       progress: 0.25,
       hp: 10,

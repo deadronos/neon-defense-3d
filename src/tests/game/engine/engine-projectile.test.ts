@@ -33,7 +33,14 @@ describe('engine stepProjectiles', () => {
       progress: 0,
       damage: 1,
     };
-    const enemy = { id: 'e1', type: 'Drone', pathIndex: 0, progress: 0, hp: 10, speed: 1 };
+    const enemy: Partial<EngineEnemy> = {
+      id: 'e1',
+      type: 'Drone',
+      pathIndex: 0,
+      progress: 0,
+      hp: 10,
+      speed: 1,
+    };
     const state = setupProjectileTest([projectile, { ...projectile, id: 'p2' }], [enemy]);
     const context = { deltaMs: 16, nowMs: 16, rng: () => 0.5 };
     const first = stepProjectiles(state, path, context).patch.projectiles ?? [];
@@ -107,7 +114,7 @@ describe('engine stepProjectiles', () => {
   });
 
   it('applies splash damage to nearby enemies', () => {
-    const enemy1 = {
+    const enemy1: Partial<EngineEnemy> = {
       id: 'enemy-1',
       type: 'Drone',
       pathIndex: 0,
@@ -116,7 +123,7 @@ describe('engine stepProjectiles', () => {
       shield: 0,
       reward: 10,
     };
-    const enemy2 = {
+    const enemy2: Partial<EngineEnemy> = {
       id: 'enemy-2',
       type: 'Drone',
       pathIndex: 0,

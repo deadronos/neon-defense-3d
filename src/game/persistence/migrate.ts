@@ -2,7 +2,7 @@ import { MAP_LAYOUTS, getMapGrid } from '../../constants';
 import { TargetingMode, TileType } from '../../types';
 import { gridKey } from '../../utils/gridKey';
 
-import { knownTowerTypes, knownUpgradeKeys } from './constants';
+import { isKnownTowerType, knownUpgradeKeys } from './constants';
 import type { MigrateResult, Quality, SaveV1 } from './types';
 import { clampMin, coerceInt, isRecord } from './utils';
 import { hasValidMapMetadata, validateSave } from './validation';
@@ -122,11 +122,11 @@ export const migrateSave = (input: unknown): MigrateResult => {
         continue;
       }
 
-      const type = typeof towerRaw.type === 'string' ? towerRaw.type : '';
-      if (!knownTowerTypes.has(type)) {
+      if (!isKnownTowerType(towerRaw.type)) {
         warnings.push(`Unknown tower type '${String(towerRaw.type)}' was dropped.`);
         continue;
       }
+      const type = towerRaw.type;
 
       const x = coerceInt(towerRaw.x, -1);
       const z = coerceInt(towerRaw.z, -1);

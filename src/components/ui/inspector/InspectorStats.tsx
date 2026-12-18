@@ -2,11 +2,11 @@ import React from 'react';
 
 import type { MetaUpgradeLevels } from '../../../game/metaProgression';
 import { getTowerStats } from '../../../game/utils';
-import type { TowerEntity, UpgradeType } from '../../../types';
+import type { TowerEntity, UpgradeLevels } from '../../../types';
 
 interface InspectorStatsProps {
   selectedTowerEntity: TowerEntity;
-  upgrades: { [key in UpgradeType]?: number };
+  upgrades: UpgradeLevels;
   metaUpgrades?: MetaUpgradeLevels;
 }
 

@@ -1,3 +1,4 @@
+import type { UpgradeLevels } from '../../types';
 import type { MetaUpgradeLevels } from '../metaProgression';
 
 import { stepEnemies } from './enemy';
@@ -51,7 +52,7 @@ export interface StepEngineOptions {
   prepTimeMs?: number;
   roguePhase?: number;
   tileSize?: number;
-  upgrades?: { [key: string]: number };
+  upgrades?: UpgradeLevels;
   metaUpgrades?: MetaUpgradeLevels;
 }
 

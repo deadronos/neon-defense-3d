@@ -11,6 +11,7 @@ import type {
   EngineEnemy,
   EngineVector2,
 } from '../../../game/engine/types';
+import { TowerType } from '../../../types';
 
 const path: readonly EngineVector2[] = [
   [0, 0],
@@ -20,7 +21,7 @@ const path: readonly EngineVector2[] = [
 
 const makeEnemy = (id: string, pathIndex: number, progress: number): EngineEnemy => ({
   id,
-  type: 'basic',
+  type: 'Drone',
   pathIndex,
   progress,
   hp: 100,
@@ -28,7 +29,7 @@ const makeEnemy = (id: string, pathIndex: number, progress: number): EngineEnemy
   reward: 5,
 });
 
-const makeTower = (id: string, type: string, lastFired = 0): EngineTower => ({
+const makeTower = (id: string, type: TowerType, lastFired = 0): EngineTower => ({
   id,
   type,
   level: 1,
@@ -69,7 +70,7 @@ const makeCache = (): EngineCache => ({
 describe('stepTowers targetPositionPool', () => {
   it('draws from the pool when present and grows on miss', () => {
     const enemy = makeEnemy('e1', 0, 0.5);
-    const tower = makeTower('t1', 'Basic');
+    const tower = makeTower('t1', TowerType.Basic);
     const state = makeState([enemy], [tower]);
     const cache = makeCache();
     const pooled = [9, 9, 9] as [number, number, number];
@@ -89,7 +90,7 @@ describe('stepTowers targetPositionPool', () => {
     const cache = makeCache();
     cache.targetPositionPool.push([0, 0, 0], [0, 0, 0], [0, 0, 0]);
     const result = stepTowers(
-      makeState(enemies, [makeTower('t1', 'Basic')]),
+      makeState(enemies, [makeTower('t1', TowerType.Basic)]),
       path,
       makeContext(),
       {},
@@ -101,7 +102,7 @@ describe('stepTowers targetPositionPool', () => {
 
   it('allocates a new tuple when the pool is empty', () => {
     const enemy = makeEnemy('e1', 0, 0.5);
-    const tower = makeTower('t1', 'Basic');
+    const tower = makeTower('t1', TowerType.Basic);
     const state = makeState([enemy], [tower]);
     const cache = makeCache();
 
@@ -114,7 +115,7 @@ describe('stepTowers targetPositionPool', () => {
 
   it('falls back to a fresh tuple when cache.targetPositionPool is missing', () => {
     const enemy = makeEnemy('e1', 0, 0.5);
-    const tower = makeTower('t1', 'Basic');
+    const tower = makeTower('t1', TowerType.Basic);
     const state = makeState([enemy], [tower]);
     const cache = makeCache();
     // Intentionally clear the field to simulate legacy callers.

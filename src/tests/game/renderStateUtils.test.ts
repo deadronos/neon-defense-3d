@@ -6,7 +6,7 @@ import { TILE_SIZE, MAP_LAYOUTS } from '../../constants';
 import type { EngineState } from '../../game/engine/types';
 import { createInitialRenderState, syncRenderState } from '../../game/renderStateUtils';
 import { SynergyType } from '../../types';
-import type { EnemyConfig } from '../../types';
+import type { EnemyConfig, EnemyTypeName } from '../../types';
 
 const pathWaypoints = MAP_LAYOUTS[0]
   .map((row, z) => row.map((_, x) => [x, z] as [number, number])[0])
@@ -15,7 +15,7 @@ const pathWaypoints = MAP_LAYOUTS[0]
 describe('renderStateUtils.syncRenderState', () => {
   it('syncs enemies, towers, projectiles, and effects into render state', () => {
     const renderState = createInitialRenderState();
-    const enemyTypeMap = new Map<string, EnemyConfig>([
+    const enemyTypeMap = new Map<EnemyTypeName, EnemyConfig>([
       ['Drone', { speed: 2.5, hp: 50, shield: 0, reward: 10, color: '#ff0055', scale: 0.4 }],
     ]);
 
@@ -95,7 +95,7 @@ describe('renderStateUtils.syncRenderState', () => {
 
   it('removes previous positions when entities are no longer present', () => {
     const renderState = createInitialRenderState();
-    const enemyTypeMap = new Map<string, EnemyConfig>([
+    const enemyTypeMap = new Map<EnemyTypeName, EnemyConfig>([
       ['Drone', { speed: 2.5, hp: 50, shield: 0, reward: 10, color: '#ff0055', scale: 0.4 }],
     ]);
 
@@ -152,7 +152,7 @@ describe('renderStateUtils.syncRenderState', () => {
     };
 
     syncRenderState(engineState, renderState, {
-      enemyTypeMap: new Map(),
+      enemyTypeMap: new Map<EnemyTypeName, EnemyConfig>(),
       pathWaypoints,
       tileSize: TILE_SIZE,
     });
@@ -162,7 +162,7 @@ describe('renderStateUtils.syncRenderState', () => {
 
   it('triggers hitFlash when an enemy takes HP or shield damage', () => {
     const renderState = createInitialRenderState();
-    const enemyTypeMap = new Map<string, EnemyConfig>([
+    const enemyTypeMap = new Map<EnemyTypeName, EnemyConfig>([
       ['Heavy', { speed: 1.5, hp: 100, shield: 50, reward: 20, color: '#ffaa00', scale: 0.6 }],
     ]);
 

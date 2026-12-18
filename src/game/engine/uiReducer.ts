@@ -1,5 +1,5 @@
 import { UpgradeType } from '../../types';
-import type { GraphicsQuality, TowerType } from '../../types';
+import type { GraphicsQuality, TowerType, UpgradeLevels } from '../../types';
 import {
   calculateRunShardReward,
   createInitialMetaProgression,
@@ -31,9 +31,7 @@ export interface UiState {
   totalDamageDealt: number;
   totalCurrencyEarned: number;
   graphicsQuality: GraphicsQuality;
-  upgrades: {
-    [key in UpgradeType]?: number;
-  };
+  upgrades: UpgradeLevels;
   metaProgression: MetaProgressionState;
   lastRunShardsAwarded: number;
   /**

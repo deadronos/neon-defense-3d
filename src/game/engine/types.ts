@@ -1,4 +1,10 @@
-import type { ActiveSynergy, TargetingMode } from '../../types';
+import type {
+  ActiveSynergy,
+  EnemyTypeName,
+  TargetingMode,
+  TowerType,
+  UpgradeLevels,
+} from '../../types';
 import type { MetaUpgradeLevels } from '../metaProgression';
 
 import type { EngineEvent } from './events';
@@ -9,7 +15,7 @@ export type EngineMutableVector3 = [number, number, number];
 
 export interface EngineEnemy {
   id: string;
-  type: string;
+  type: EnemyTypeName;
   pathIndex: number;
   progress: number;
   hp: number;
@@ -27,7 +33,7 @@ export interface EngineEnemy {
 
 export interface EngineTower {
   id: string;
-  type: string;
+  type: TowerType;
   level: number;
   gridPosition: EngineVector2;
   lastFired: number;
@@ -104,7 +110,7 @@ export interface EngineTickContext {
   deltaMs: number;
   nowMs: number;
   rng: () => number;
-  upgrades?: { [key: string]: number };
+  upgrades?: UpgradeLevels;
   metaUpgrades?: MetaUpgradeLevels;
 }
 

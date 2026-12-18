@@ -1,5 +1,5 @@
 import { TOWER_CONFIGS } from '../constants';
-import type { ActiveSynergy, TowerType } from '../types';
+import type { ActiveSynergy, TowerType, UpgradeLevels } from '../types';
 import { SynergyType, UpgradeType } from '../types';
 
 import { getMetaBonuses } from './metaProgression';
@@ -37,7 +37,7 @@ export const getTowerStats = (
   type: TowerType,
   level: number,
   context: {
-    upgrades?: { [key in UpgradeType]?: number };
+    upgrades?: UpgradeLevels;
     metaUpgrades?: MetaUpgradeLevels;
     activeSynergies?: ActiveSynergy[];
   } = {},

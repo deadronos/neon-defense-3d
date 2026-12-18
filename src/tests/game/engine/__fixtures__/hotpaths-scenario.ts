@@ -4,6 +4,7 @@ import type {
   EngineTower,
   EngineVector2,
 } from '../../../../game/engine/types';
+import { TowerType } from '../../../../types';
 
 const PATH: readonly EngineVector2[] = [
   [0, 0],
@@ -15,7 +16,7 @@ const PATH: readonly EngineVector2[] = [
 
 const makeEnemy = (id: string, pathIndex: number, progress: number, hp = 100): EngineEnemy => ({
   id,
-  type: 'basic',
+  type: 'Drone',
   pathIndex,
   progress,
   hp,
@@ -25,7 +26,7 @@ const makeEnemy = (id: string, pathIndex: number, progress: number, hp = 100): E
   scale: 0.4,
 });
 
-const makeTower = (id: string, type: string, lastFired: number): EngineTower => ({
+const makeTower = (id: string, type: TowerType, lastFired: number): EngineTower => ({
   id,
   type,
   level: 1,
@@ -58,7 +59,10 @@ export const buildScenario = (): {
     makeEnemy('e4', 1, 0.5),
     makeEnemy('e5', 2, 0.0),
   ];
-  const towers: EngineTower[] = [makeTower('t1', 'Basic', 0), makeTower('t2', 'Basic', 0)];
+  const towers: EngineTower[] = [
+    makeTower('t1', TowerType.Basic, 0),
+    makeTower('t2', TowerType.Basic, 0),
+  ];
   const projectiles = [
     {
       id: 'p-init-1',

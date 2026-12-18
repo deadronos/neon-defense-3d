@@ -12,7 +12,7 @@ import { TOWER_CONFIGS } from '../../constants';
 import type { MetaUpgradeLevels } from '../../game/metaProgression';
 import { getTowerStats } from '../../game/utils';
 import { TowerType } from '../../types';
-import type { UpgradeType } from '../../types';
+import type { UpgradeLevels } from '../../types';
 
 const towerIcons = {
   [TowerType.Basic]: Zap,
@@ -34,7 +34,7 @@ interface BuildMenuProps {
   selectedTower: TowerType | null;
   onSelectTower: (type: TowerType | null) => void;
   money: number;
-  upgrades: { [key in UpgradeType]?: number };
+  upgrades: UpgradeLevels;
   metaUpgrades?: MetaUpgradeLevels;
 }
 

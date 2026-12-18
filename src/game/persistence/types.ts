@@ -1,4 +1,4 @@
-import type { GraphicsQuality, TargetingMode } from '../../types';
+import type { GraphicsQuality, TargetingMode, TowerType } from '../../types';
 
 export type Quality = GraphicsQuality;
 
@@ -26,7 +26,7 @@ export interface SaveV1 {
   checkpoint: {
     waveToStart: number;
     towers: Array<{
-      type: string;
+      type: TowerType;
       targetingMode?: TargetingMode;
       level: number;
       x: number;
