@@ -12,6 +12,7 @@ import { lerp } from '../utils/math';
 
 import { selectEnemyWorldPosition } from './engine/selectors';
 import type { EngineState, EngineVector2 } from './engine/types';
+import { resolveEnemyHeading } from './render/enemyFacing';
 
 /**
  * Mutable container for the latest render-ready state.
@@ -31,6 +32,8 @@ export interface RenderState {
 
   /** Previous frame positions for interpolation (enemy id -> position). */
   previousEnemyPositions: Map<string, Position3>;
+  /** Previous frame yaw headings for shortest-angle interpolation (enemy id -> radians). */
+  previousEnemyHeadings: Map<string, number>;
   /** Previous frame positions for interpolation (projectile id -> position). */
   previousProjectilePositions: Map<string, Position3>;
   /** Last known projectile positions for interpolation. */
@@ -47,6 +50,7 @@ export const createInitialRenderState = (): RenderState => ({
   enemiesById: new Map(),
   gridOccupancy: new Map(),
   previousEnemyPositions: new Map(),
+  previousEnemyHeadings: new Map(),
   previousProjectilePositions: new Map(),
   projectilePositions: new Map(),
   renderAlpha: 0,
@@ -76,10 +80,20 @@ export const syncRenderState = (
   for (const engEnemy of engineEnemies) {
     activeIds.add(engEnemy.id);
     let renderEnemy = renderState.enemiesById.get(engEnemy.id);
+    const previousPosition = renderEnemy?.position;
     if (renderEnemy) {
       renderState.previousEnemyPositions.set(engEnemy.id, renderEnemy.position);
     }
     const pos = selectEnemyWorldPosition(engEnemy, pathWaypoints, tileSize);
+    const priorHeading = renderEnemy?.heading ?? renderState.previousEnemyHeadings.get(engEnemy.id);
+    const heading = resolveEnemyHeading({
+      pathWaypoints,
+      pathIndex: engEnemy.pathIndex,
+      tileSize,
+      previousPosition,
+      position: pos,
+      previousHeading: priorHeading,
+    });
 
     if (renderEnemy) {
       const nextShield = engEnemy.shield ?? 0;
@@ -94,6 +108,8 @@ export const syncRenderState = (
       renderEnemy.frozen = engEnemy.frozen ?? 0;
       renderEnemy.abilityCooldown = engEnemy.abilityCooldown ?? 0;
       renderEnemy.abilityActiveTimer = engEnemy.abilityActiveTimer ?? 0;
+      renderState.previousEnemyHeadings.set(engEnemy.id, priorHeading ?? heading);
+      renderEnemy.heading = heading;
     } else {
       const baseConfig = enemyTypeMap.get(engEnemy.type);
       renderEnemy = {
@@ -119,9 +135,11 @@ export const syncRenderState = (
         abilityCooldown: engEnemy.abilityCooldown ?? 0,
         abilityActiveTimer: engEnemy.abilityActiveTimer ?? 0,
         hitFlash: 0,
+        heading,
       };
       renderState.enemiesById.set(engEnemy.id, renderEnemy);
       renderState.previousEnemyPositions.set(engEnemy.id, pos);
+      renderState.previousEnemyHeadings.set(engEnemy.id, heading);
     }
     nextEnemies.push(renderEnemy);
   }
@@ -134,6 +152,12 @@ export const syncRenderState = (
   for (const id of renderState.previousEnemyPositions.keys()) {
     if (!activeIds.has(id)) {
       renderState.previousEnemyPositions.delete(id);
+    }
+  }
+
+  for (const id of renderState.previousEnemyHeadings.keys()) {
+    if (!activeIds.has(id)) {
+      renderState.previousEnemyHeadings.delete(id);
     }
   }
   renderState.enemies = nextEnemies;

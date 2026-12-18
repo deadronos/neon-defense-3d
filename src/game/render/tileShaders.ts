@@ -54,13 +54,17 @@ export const gridFragmentShader = `
 
 // Vertex shader for instanced living neon tiles
 export const tileVertexShader = `
+  attribute float aPathProgress;
+
   varying vec3 vPosition;
   varying vec2 vUv;
   varying vec3 vWorldPos;
+  varying float vPathProgress;
 
   void main() {
     vPosition = position;
     vUv = uv;
+    vPathProgress = aPathProgress;
     vec4 worldPos = instanceMatrix * vec4(position, 1.0);
     vWorldPos = worldPos.xyz;
     vec4 mvPosition = modelViewMatrix * worldPos;
@@ -80,6 +84,7 @@ export const tileFragmentShader = `
   varying vec3 vPosition;
   varying vec2 vUv;
   varying vec3 vWorldPos;
+  varying float vPathProgress;
 
   void main() {
     float motionEnabled = 1.0 - step(0.5, uReducedMotion);
@@ -106,8 +111,8 @@ export const tileFragmentShader = `
       float circuitGlow = borderLine * 0.35 + innerTrace * (0.4 + 0.6 * scanWave * motionEnabled);
       finalColor += vec3(0.0, 0.45, 0.65) * circuitGlow * 0.35;
     } else if (uTileKind < 1.5) {
-      // Path tile: animated flowing energy stream
-      float flow = sin(vWorldPos.x * 0.85 + vWorldPos.z * 0.85 - animTime * 3.4) * 0.5 + 0.5;
+      // Path tile: energy streams spawn-to-base along normalized path progress
+      float flow = sin(vPathProgress * 18.0 - animTime * 3.4) * 0.5 + 0.5;
       float conduit = 1.0 - smoothstep(0.04, 0.16, min(abs(centeredUv.x), abs(centeredUv.y)));
       float pathPulse = mix(0.55, 0.35 + 0.65 * flow, motionEnabled);
       finalColor += vec3(0.0, 0.72, 0.95) * (borderLine * 0.45 + conduit * 0.35 * pathPulse);

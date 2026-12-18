@@ -3,11 +3,13 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 
 import * as THREE from 'three';
 
 import { TileType } from '../../types';
+import { gridKey } from '../../utils/gridKey';
 import { useWorld } from '../gameContexts';
 import { createGridGeometry } from '../geometry/grid';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { useTileHover } from '../hooks/useTileHover';
 import { TILE_SIZE, MAP_WIDTH, MAP_HEIGHT } from '../maps/mapLayouts';
+import { computePathProgressByTile } from '../render/pathFlow';
 import {
   createTileMaterial,
   createGridMaterial,
@@ -15,6 +17,9 @@ import {
 } from '../render/tileShaders';
 
 type Tile = { x: number; z: number; type: TileType };
+
+const TILE_INSTANCE_CAPACITY = MAP_WIDTH * MAP_HEIGHT;
+const PATH_PROGRESS_ATTRIBUTE = 'aPathProgress';
 
 const TILE_GEOMETRY = new THREE.PlaneGeometry(TILE_SIZE * 0.95, TILE_SIZE * 0.95);
 // Expand bounding sphere to ensure checking the bounding sphere doesn't cull instances far from origin
@@ -151,6 +156,22 @@ export const World = React.memo(() => {
 
   useEffect(() => () => gridGeometry.dispose(), [gridGeometry]);
 
+  // Clone the shared tile geometry so per-map path progress data stays owned by this component.
+  const { tileGeometry, pathProgressAttribute } = useMemo(() => {
+    const geometry = TILE_GEOMETRY.clone();
+    const attribute = new THREE.InstancedBufferAttribute(
+      new Float32Array(TILE_INSTANCE_CAPACITY),
+      1,
+    );
+    attribute.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute(PATH_PROGRESS_ATTRIBUTE, attribute);
+    return { tileGeometry: geometry, pathProgressAttribute: attribute };
+  }, []);
+
+  useEffect(() => () => tileGeometry.dispose(), [tileGeometry]);
+
+  const pathProgressByTile = useMemo(() => computePathProgressByTile(mapGrid), [mapGrid]);
+
   const syncInstances = useCallback(
     (mesh: THREE.InstancedMesh | null, tiles: Tile[]) => {
       if (!mesh) return;
@@ -172,7 +193,14 @@ export const World = React.memo(() => {
     syncInstances(pathMeshRef.current, tilesByType.path);
     syncInstances(spawnMeshRef.current, tilesByType.spawn);
     syncInstances(baseMeshRef.current, tilesByType.base);
-  }, [syncInstances, tilesByType]);
+
+    const pathTiles = tilesByType.path;
+    for (let index = 0; index < pathTiles.length; index += 1) {
+      const tile = pathTiles[index];
+      pathProgressAttribute.setX(index, pathProgressByTile.get(gridKey(tile.x, tile.z)) ?? 0);
+    }
+    pathProgressAttribute.needsUpdate = true;
+  }, [syncInstances, tilesByType, pathProgressByTile, pathProgressAttribute]);
 
   return (
     <group
@@ -184,7 +212,7 @@ export const World = React.memo(() => {
     >
       <instancedMesh
         ref={grassMeshRef}
-        args={[TILE_GEOMETRY, grassMaterial, MAP_WIDTH * MAP_HEIGHT]}
+        args={[tileGeometry, grassMaterial, TILE_INSTANCE_CAPACITY]}
         frustumCulled={false}
         onPointerMove={handlePointerMove(tilesByType.grass)}
         onPointerOut={handlePointerOut}
@@ -193,7 +221,7 @@ export const World = React.memo(() => {
 
       <instancedMesh
         ref={pathMeshRef}
-        args={[TILE_GEOMETRY, pathMaterial, MAP_WIDTH * MAP_HEIGHT]}
+        args={[tileGeometry, pathMaterial, TILE_INSTANCE_CAPACITY]}
         frustumCulled={false}
         onPointerMove={handlePointerMove(tilesByType.path)}
         onPointerOut={handlePointerOut}
@@ -202,7 +230,7 @@ export const World = React.memo(() => {
 
       <instancedMesh
         ref={spawnMeshRef}
-        args={[TILE_GEOMETRY, spawnMaterial, MAP_WIDTH * MAP_HEIGHT]}
+        args={[tileGeometry, spawnMaterial, TILE_INSTANCE_CAPACITY]}
         frustumCulled={false}
         onPointerMove={handlePointerMove(tilesByType.spawn)}
         onPointerOut={handlePointerOut}
@@ -211,7 +239,7 @@ export const World = React.memo(() => {
 
       <instancedMesh
         ref={baseMeshRef}
-        args={[TILE_GEOMETRY, baseMaterial, MAP_WIDTH * MAP_HEIGHT]}
+        args={[tileGeometry, baseMaterial, TILE_INSTANCE_CAPACITY]}
         frustumCulled={false}
         onPointerMove={handlePointerMove(tilesByType.base)}
         onPointerOut={handlePointerOut}

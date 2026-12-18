@@ -151,6 +151,8 @@ export interface EnemyEntity {
   abilityActiveTimer: number;
   /** Visual-only hit flash intensity (0..1), decayed by renderer. */
   hitFlash?: number;
+  /** Yaw heading in radians (atan2(dx, dz)) facing the enemy's travel direction. */
+  heading?: number;
 }
 
 /**

@@ -1,21 +1,48 @@
-import React from 'react';
+import React, { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 
 import type { EnemyEntity } from '../../types';
 import { lerp } from '../../utils/math';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
+import { interpolateHeading } from '../render/enemyFacing';
 
 import { TEMP_COLOR, ZERO_MATRIX } from './instancing/instancedUtils';
 import { useInstancedUpdater } from './instancing/useInstancedUpdater';
 
 const FLASH_COLOR = new THREE.Color('#ffffff');
 const HIT_FLASH_DECAY_RATE = 6.0;
+const FIN_FORWARD_OFFSET = 0.95;
+const FIN_COLOR_INTENSITY = 3.4;
 
 const BODY_TYPES = ['Drone', 'Scout', 'Heavy', 'Titan'] as const;
 const BAR_KEYS = ['barTrack', 'barHp', 'barShield'] as const;
 const BAR_COLORS = ['#10162a', '#78ff97', '#63cdff'] as const;
-const ENEMY_MESH_KEYS = [...BODY_TYPES, ...BAR_KEYS, 'shield', 'ring'];
+const ENEMY_MESH_KEYS = [...BODY_TYPES, ...BAR_KEYS, 'shield', 'ring', 'fin'];
 const COMPACT_KEYS = [...BODY_TYPES, ...BAR_KEYS];
+
+const resolveEnemyBaseColor = (enemy: EnemyEntity): string => {
+  if (enemy.abilityActiveTimer > 0) return '#ffffff';
+  if (enemy.frozen > 0) return '#00ffff';
+  return enemy.config.color;
+};
+
+const resolveRenderHeading = (
+  enemy: EnemyEntity,
+  renderState: { previousEnemyHeadings: Map<string, number> },
+  alpha: number,
+): number => {
+  const currentHeading = enemy.heading ?? 0;
+  return interpolateHeading(
+    renderState.previousEnemyHeadings.get(enemy.id) ?? currentHeading,
+    currentHeading,
+    alpha,
+  );
+};
+
+const resolveBodyMesh = (
+  meshes: Record<string, THREE.InstancedMesh | undefined>,
+  type: EnemyEntity['type'],
+): THREE.InstancedMesh | undefined => meshes[type ?? 'Drone'] ?? meshes.Drone;
 
 const EnemyGeometry = ({ type }: { type: (typeof BODY_TYPES)[number] }) => {
   switch (type) {
@@ -78,7 +105,8 @@ const updateEnemyRing = (
   const ringPulse = reducedMotion ? 1 : 1 + hitFlash * 0.45;
   dummy.position.set(px, py + scale + 0.1, pz);
   dummy.scale.set(scale * 2.0 * ringPulse, scale * 2.0 * ringPulse, scale * 2.0 * ringPulse);
-  dummy.rotation.set(time * 2, time, 0);
+  const spinTime = reducedMotion ? 0 : time;
+  dummy.rotation.set(spinTime * 2, spinTime, 0);
   dummy.updateMatrix();
   ringMesh.setMatrixAt(index, dummy.matrix);
 
@@ -89,8 +117,93 @@ const updateEnemyRing = (
   ringMesh.setColorAt(index, TEMP_COLOR);
 };
 
+const updateEnemyFin = (
+  index: number,
+  enemy: EnemyEntity,
+  dummy: THREE.Object3D,
+  finMesh: THREE.InstancedMesh | undefined,
+  px: number,
+  centerY: number,
+  pz: number,
+  scale: number,
+  pulseScale: number,
+  heading: number,
+  hitFlash: number,
+) => {
+  if (finMesh == null) return;
+  const offset = scale * FIN_FORWARD_OFFSET;
+  dummy.position.set(px + Math.sin(heading) * offset, centerY, pz + Math.cos(heading) * offset);
+  dummy.rotation.set(0, heading, 0);
+  const finScale = scale * pulseScale;
+  dummy.scale.set(finScale, finScale, finScale);
+  dummy.updateMatrix();
+  finMesh.setMatrixAt(index, dummy.matrix);
+
+  TEMP_COLOR.set(resolveEnemyBaseColor(enemy)).multiplyScalar(FIN_COLOR_INTENSITY);
+  if (hitFlash > 0) {
+    TEMP_COLOR.lerp(FLASH_COLOR, Math.min(1, hitFlash * 0.85)).multiplyScalar(1 + hitFlash * 0.4);
+  }
+  finMesh.setColorAt(index, TEMP_COLOR);
+};
+
+const updateEnemyBody = (
+  enemy: EnemyEntity,
+  dummy: THREE.Object3D,
+  body: THREE.InstancedMesh | undefined,
+  px: number,
+  centerY: number,
+  pz: number,
+  scale: number,
+  pulseScale: number,
+  heading: number,
+  hitFlash: number,
+) => {
+  if (body === undefined) return;
+  const bodyIndex = body.count++;
+  dummy.position.set(px, centerY, pz);
+  dummy.rotation.set(0, heading, 0);
+  dummy.scale.set(scale * pulseScale, scale * pulseScale, scale * pulseScale);
+  dummy.updateMatrix();
+  body.setMatrixAt(bodyIndex, dummy.matrix);
+
+  TEMP_COLOR.set(resolveEnemyBaseColor(enemy)).multiplyScalar(2.5);
+  if (hitFlash > 0) {
+    TEMP_COLOR.lerp(FLASH_COLOR, Math.min(1, hitFlash * 0.85)).multiplyScalar(1 + hitFlash * 0.75);
+  }
+  body.setColorAt(bodyIndex, TEMP_COLOR);
+};
+
+const updateEnemyShield = (
+  index: number,
+  enemy: EnemyEntity,
+  dummy: THREE.Object3D,
+  shieldMesh: THREE.InstancedMesh | undefined,
+  px: number,
+  centerY: number,
+  pz: number,
+  scale: number,
+) => {
+  if (shieldMesh == null) return;
+  if (enemy.shield > 0) {
+    dummy.position.set(px, centerY, pz);
+    dummy.scale.set(scale * 1.5, scale * 1.5, scale * 1.5);
+    dummy.rotation.set(0, 0, 0);
+    dummy.updateMatrix();
+    shieldMesh.setMatrixAt(index, dummy.matrix);
+
+    TEMP_COLOR.set('#00ffff');
+    shieldMesh.setColorAt(index, TEMP_COLOR);
+  } else {
+    shieldMesh.setMatrixAt(index, ZERO_MATRIX);
+  }
+};
+
 export const InstancedEnemies: React.FC = () => {
   const reducedMotion = usePrefersReducedMotion();
+  const finGeometry = useMemo(() => new THREE.ConeGeometry(0.32, 1.15, 4).rotateX(Math.PI / 2), []);
+
+  useEffect(() => () => finGeometry.dispose(), [finGeometry]);
+
   const { setMeshRef } = useInstancedUpdater<EnemyEntity>((state) => state.enemies, {
     count: 1000,
     meshKeys: ENEMY_MESH_KEYS,
@@ -113,33 +226,36 @@ export const InstancedEnemies: React.FC = () => {
         enemy.hitFlash = Math.max(0, hitFlash - (delta ?? 0.016) * HIT_FLASH_DECAY_RATE);
       }
       const pulseScale = reducedMotion ? 1 : 1 + hitFlash * 0.24;
+      const heading = resolveRenderHeading(enemy, renderState, alpha);
+      const centerY = py + scale + 0.1;
 
       // 1. Body Mesh
-      const body = meshes[enemy.type ?? 'Drone'] ?? meshes.Drone;
-      if (body) {
-        const bodyIndex = body.count++;
-        dummy.position.set(px, py + scale + 0.1, pz);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(scale * pulseScale, scale * pulseScale, scale * pulseScale);
-        dummy.updateMatrix();
-        body.setMatrixAt(bodyIndex, dummy.matrix);
+      updateEnemyBody(
+        enemy,
+        dummy,
+        resolveBodyMesh(meshes, enemy.type),
+        px,
+        centerY,
+        pz,
+        scale,
+        pulseScale,
+        heading,
+        hitFlash,
+      );
 
-        const isDashing = enemy.abilityActiveTimer > 0;
-        const isFrozen = enemy.frozen > 0;
-        let baseColor = enemy.config.color;
-        if (isDashing) {
-          baseColor = '#ffffff';
-        } else if (isFrozen) {
-          baseColor = '#00ffff';
-        }
-        TEMP_COLOR.set(baseColor).multiplyScalar(2.5);
-        if (hitFlash > 0) {
-          TEMP_COLOR.lerp(FLASH_COLOR, Math.min(1, hitFlash * 0.85)).multiplyScalar(
-            1 + hitFlash * 0.75,
-          );
-        }
-        body.setColorAt(bodyIndex, TEMP_COLOR);
-      }
+      updateEnemyFin(
+        i,
+        enemy,
+        dummy,
+        meshes.fin,
+        px,
+        centerY,
+        pz,
+        scale,
+        pulseScale,
+        heading,
+        hitFlash,
+      );
 
       writeHealthBars(
         enemy,
@@ -153,20 +269,7 @@ export const InstancedEnemies: React.FC = () => {
       );
 
       // 2. Shield Mesh
-      if (meshes.shield != null) {
-        if (enemy.shield > 0) {
-          dummy.position.set(px, py + scale + 0.1, pz);
-          dummy.scale.set(scale * 1.5, scale * 1.5, scale * 1.5);
-          dummy.rotation.set(0, 0, 0);
-          dummy.updateMatrix();
-          meshes.shield.setMatrixAt(i, dummy.matrix);
-
-          TEMP_COLOR.set('#00ffff');
-          meshes.shield.setColorAt(i, TEMP_COLOR);
-        } else {
-          meshes.shield.setMatrixAt(i, ZERO_MATRIX);
-        }
-      }
+      updateEnemyShield(i, enemy, dummy, meshes.shield, px, centerY, pz, scale);
 
       // 3. Ring Mesh
       updateEnemyRing(
@@ -224,6 +327,14 @@ export const InstancedEnemies: React.FC = () => {
           depthWrite={false}
           blending={THREE.AdditiveBlending}
         />
+      </instancedMesh>
+
+      <instancedMesh
+        ref={setMeshRef('fin')}
+        args={[finGeometry, undefined, 1000]}
+        frustumCulled={false}
+      >
+        <meshBasicMaterial vertexColors toneMapped={false} />
       </instancedMesh>
 
       <instancedMesh

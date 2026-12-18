@@ -253,3 +253,103 @@ it('propagates projectile weaponType and tolerates legacy projectiles', () => {
   );
   expect(renderState.projectiles[0].weaponType).toBeUndefined();
 });
+
+const makeEnemyState = (enemies: EngineState['enemies']): EngineState => ({
+  enemies,
+  towers: [],
+  projectiles: [],
+  effects: [],
+  wave: null,
+  idCounters: { enemy: 0, tower: 0, projectile: 0, effect: 0 },
+  pendingEvents: [],
+});
+
+const getRenderedEnemy = (renderState: ReturnType<typeof createInitialRenderState>, id: string) => {
+  const enemy = renderState.enemies.find((candidate) => candidate.id === id);
+  if (!enemy) throw new Error(`Expected enemy ${id}`);
+  return enemy;
+};
+
+describe('renderStateUtils enemy headings', () => {
+  const enemyTypeMap = new Map<EnemyTypeName, EnemyConfig>([
+    ['Drone', { speed: 2, hp: 50, shield: 0, reward: 10, color: '#ff0055', scale: 0.4 }],
+    ['Scout', { speed: 3, hp: 30, shield: 0, reward: 8, color: '#00ff88', scale: 0.35 }],
+  ]);
+
+  it('updates path-segment headings, stores previous headings, and cleans up inactive ids', () => {
+    const renderState = createInitialRenderState();
+    const turnPath: readonly [number, number][] = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+    ];
+    const context = { enemyTypeMap, pathWaypoints: turnPath, tileSize: TILE_SIZE };
+
+    syncRenderState(
+      makeEnemyState([{ id: 'e1', type: 'Drone', pathIndex: 0, progress: 0.5, hp: 50 }]),
+      renderState,
+      context,
+    );
+    expect(getRenderedEnemy(renderState, 'e1').heading).toBeCloseTo(Math.PI / 2, 5);
+    expect(getRenderedEnemy(renderState, 'e1').position).toEqual([1, 1, 0]);
+    expect(renderState.previousEnemyHeadings.get('e1')).toBeCloseTo(Math.PI / 2, 5);
+
+    syncRenderState(
+      makeEnemyState([
+        { id: 'e1', type: 'Drone', pathIndex: 1, progress: 0.5, hp: 50 },
+        { id: 'e2', type: 'Scout', pathIndex: 0, progress: 0, hp: 30 },
+      ]),
+      renderState,
+      context,
+    );
+    const e1 = getRenderedEnemy(renderState, 'e1');
+    expect(e1.position).toEqual([2, 1, 1]);
+    expect(e1.heading).toBeCloseTo(0, 5);
+    expect(renderState.previousEnemyHeadings.get('e1')).toBeCloseTo(Math.PI / 2, 5);
+    expect(renderState.previousEnemyPositions.get('e1')).toEqual([1, 1, 0]);
+    expect(renderState.previousEnemyHeadings.get('e2')).toBeCloseTo(Math.PI / 2, 5);
+
+    syncRenderState(
+      makeEnemyState([{ id: 'e2', type: 'Scout', pathIndex: 0, progress: 0, hp: 30 }]),
+      renderState,
+      context,
+    );
+    expect(renderState.previousEnemyHeadings.has('e1')).toBe(false);
+    expect(renderState.previousEnemyHeadings.has('e2')).toBe(true);
+    expect(renderState.previousEnemyPositions.has('e1')).toBe(false);
+  });
+
+  it('falls back to the previous heading when the current path segment is degenerate', () => {
+    const renderState = createInitialRenderState();
+    const degeneratePath: readonly [number, number][] = [
+      [0, 0],
+      [1, 0],
+      [1, 0],
+    ];
+    const context = { enemyTypeMap, pathWaypoints: degeneratePath, tileSize: TILE_SIZE };
+
+    syncRenderState(
+      makeEnemyState([{ id: 'e1', type: 'Drone', pathIndex: 0, progress: 1, hp: 50 }]),
+      renderState,
+      context,
+    );
+    expect(getRenderedEnemy(renderState, 'e1').heading).toBeCloseTo(Math.PI / 2, 5);
+
+    syncRenderState(
+      makeEnemyState([{ id: 'e1', type: 'Drone', pathIndex: 1, progress: 0, hp: 50 }]),
+      renderState,
+      context,
+    );
+    expect(getRenderedEnemy(renderState, 'e1').position).toEqual([2, 1, 0]);
+    expect(getRenderedEnemy(renderState, 'e1').heading).toBeCloseTo(Math.PI / 2, 5);
+    expect(renderState.previousEnemyHeadings.get('e1')).toBeCloseTo(Math.PI / 2, 5);
+
+    const emptyState = createInitialRenderState();
+    syncRenderState(
+      makeEnemyState([{ id: 'e3', type: 'Drone', pathIndex: 0, progress: 0, hp: 50 }]),
+      emptyState,
+      { enemyTypeMap, pathWaypoints: [], tileSize: TILE_SIZE },
+    );
+    expect(getRenderedEnemy(emptyState, 'e3').heading).toBe(0);
+  });
+});

@@ -89,4 +89,15 @@ describe('tileShaders', () => {
     expect(gridFragmentShader).toContain('uReducedMotion');
     expect(gridFragmentShader).toContain('uHoverPos');
   });
+
+  it('streams path energy from per-instance path progress instead of a world diagonal', () => {
+    expect(tileVertexShader).toContain('attribute float aPathProgress');
+    expect(tileVertexShader).toContain('varying float vPathProgress');
+    expect(tileVertexShader).toContain('vPathProgress = aPathProgress');
+    expect(tileFragmentShader).toContain('varying float vPathProgress');
+    expect(tileFragmentShader).toContain('sin(vPathProgress * 18.0 - animTime * 3.4)');
+    expect(tileFragmentShader).not.toMatch(
+      /vWorldPos\.x\s*\*\s*0\.85\s*\+\s*vWorldPos\.z\s*\*\s*0\.85/,
+    );
+  });
 });
