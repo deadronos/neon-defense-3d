@@ -1,6 +1,7 @@
 import { MAP_LAYOUTS, getMapGrid } from '../../constants';
 import { TargetingMode, TileType } from '../../types';
 import { gridKey } from '../../utils/gridKey';
+import { DEFAULT_RUN_SEED } from '../engine/rng';
 
 import { isKnownTowerType, knownUpgradeKeys } from './constants';
 import type { MigrateResult, Quality, SaveV1 } from './types';
@@ -64,6 +65,16 @@ export const migrateSave = (input: unknown): MigrateResult => {
     return { ok: false, warnings, errors: ['Invalid procedural map metadata.'] };
   }
   const { gameMode, roguePhase, customMapSeed, customMapLayout } = metadata;
+  const runSeedRaw = uiIn?.runSeed;
+  let runSeed: string;
+  if (typeof runSeedRaw === 'string') {
+    runSeed = runSeedRaw;
+  } else {
+    if (runSeedRaw !== undefined && runSeedRaw !== null) {
+      warnings.push('ui.runSeed was invalid and was replaced with a default.');
+    }
+    runSeed = customMapSeed ?? DEFAULT_RUN_SEED;
+  }
   const currentMapIndexRaw = coerceInt(uiIn?.currentMapIndex, 0);
   const currentMapIndex =
     (gameMode === 'ROGUELITE' || customMapLayout != null) && currentMapIndexRaw === -1
@@ -165,6 +176,7 @@ export const migrateSave = (input: unknown): MigrateResult => {
       roguePhase,
       customMapSeed,
       customMapLayout,
+      runSeed,
       money,
       lives,
       totalEarned,

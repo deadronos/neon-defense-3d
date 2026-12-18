@@ -7,6 +7,7 @@ import {
   resolveSpatialSfxOptions,
   type SfxPlayOptions,
 } from '../audio/spatialAudio';
+import { createSeededRng } from '../engine/rng';
 import { stepEngine } from '../engine/step';
 import type { EngineCache } from '../engine/step';
 import type { EngineVector2 } from '../engine/types';
@@ -17,6 +18,24 @@ import type { RuntimeAction, RuntimeState } from '../stores/runtimeReducer';
 import type { buildEnemyTypeMap } from '../transforms';
 
 type PlaySfx = (id: string, options?: SfxPlayOptions) => void;
+
+interface RunRngState {
+  key: string;
+  next: () => number;
+}
+
+const resolveRunRng = (
+  ref: { current: RunRngState | null },
+  seed: string,
+  sessionNonce: number,
+): (() => number) => {
+  const key = `${seed}:${sessionNonce}`;
+  const existing = ref.current;
+  if (existing?.key === key) return existing.next;
+  const created: RunRngState = { key, next: createSeededRng(seed) };
+  ref.current = created;
+  return created.next;
+};
 
 interface UseGameStepParams {
   getRuntime: () => RuntimeState;
@@ -49,6 +68,7 @@ export const useGameStep = ({
   });
 
   const killStreakRef = useRef({ count: 0, lastTime: 0 });
+  const rngRef = useRef<RunRngState | null>(null);
 
   const step = useCallback(
     // eslint-disable-next-line complexity
@@ -67,11 +87,12 @@ export const useGameStep = ({
       const greedLevel = snapshot.ui.upgrades[UpgradeType.GLOBAL_GREED] ?? 0;
       const metaBonuses = getMetaBonuses(ui.metaProgression.upgrades);
       const greedMultiplier = 1 + greedLevel * 0.05 + metaBonuses.economyMultiplierBonus;
+      const rng = resolveRunRng(rngRef, ui.runSeed, ui.sessionNonce);
 
       const result = stepEngine(
         snapshot.engine,
         enginePathWaypoints,
-        { deltaMs, nowMs, rng: Math.random },
+        { deltaMs, nowMs, rng },
         {
           tileSize: TILE_SIZE,
           greedMultiplier,

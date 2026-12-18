@@ -57,6 +57,10 @@ const validateUi = (ui: Record<string, unknown>, errors: string[]) => {
 
   if (!hasValidMapMetadata(ui)) errors.push('Invalid procedural map metadata.');
 
+  if (ui.runSeed !== undefined && ui.runSeed !== null && typeof ui.runSeed !== 'string') {
+    errors.push('ui.runSeed must be a string.');
+  }
+
   const money = ui.money;
   if (typeof money !== 'number' || !Number.isInteger(money) || money < 0) {
     errors.push('ui.money must be >= 0.');

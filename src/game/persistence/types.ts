@@ -14,6 +14,8 @@ export interface SaveV1 {
     roguePhase?: number;
     customMapSeed?: string | null;
     customMapLayout?: number[][] | null;
+    /** Seed for the deterministic run-scoped engine RNG. */
+    runSeed?: string | null;
     money: number;
     lives: number;
     totalEarned: number;

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { mergeEvents } from '../../../game/engine/events';
-import { createDeterministicRng } from '../../../game/engine/rng';
+import { createDeterministicRng, createSeededRng } from '../../../game/engine/rng';
 import { applyEngineRuntimeAction } from '../../../game/engine/runtime';
 import {
   selectEnemyWorldPosition,
@@ -25,6 +25,11 @@ import type {
   EngineTickResult,
 } from '../../../game/engine/types';
 import { createInitialUiState } from '../../../game/engine/uiReducer';
+
+const sampleSeededRngSequence = (seed: string) => {
+  const rng = createSeededRng(seed);
+  return [rng(), rng(), rng(), rng()];
+};
 
 describe('engine id allocation', () => {
   it('increments deterministic counters per entity type', () => {
@@ -267,6 +272,16 @@ describe('rng injection', () => {
     const sequenceA = [rngA(), rngA(), rngA()];
     const sequenceB = [rngB(), rngB(), rngB()];
     expect(sequenceA).toEqual(sequenceB);
+  });
+
+  it('creates a deterministic sequence from a string seed and varies across seeds', () => {
+    const first = sampleSeededRngSequence('alpha-seed');
+    expect(sampleSeededRngSequence('alpha-seed')).toEqual(first);
+    expect(sampleSeededRngSequence('gamma-seed')).not.toEqual(first);
+    for (const value of first) {
+      expect(value).toBeGreaterThanOrEqual(0);
+      expect(value).toBeLessThan(1);
+    }
   });
 });
 

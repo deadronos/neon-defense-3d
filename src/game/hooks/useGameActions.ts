@@ -4,6 +4,7 @@ import { MAP_LAYOUTS, TILE_SIZE, TOWER_CONFIGS, generatePath } from '../../const
 import type { GraphicsQuality, TargetingMode, TowerType, UpgradeType } from '../../types';
 import { TileType } from '../../types';
 import { gridKey } from '../../utils/gridKey';
+import { generateRunSeed } from '../engine/rng';
 import { createInitialEngineState } from '../engine/state';
 import { uiReducer } from '../engine/uiReducer';
 import { clearMetaProgression } from '../metaProgression';
@@ -111,7 +112,7 @@ export const useGameActions = ({
 
   const startGame = useCallback(() => {
     playSFX('click');
-    dispatch({ type: 'uiAction', action: { type: 'startGame' } });
+    dispatch({ type: 'uiAction', action: { type: 'startGame', seed: generateRunSeed() } });
     dispatch({ type: 'resetEngine' });
   }, [dispatch, playSFX]);
 
@@ -164,7 +165,7 @@ export const useGameActions = ({
   }, [getRuntime]);
 
   const startNextSector = useCallback(() => {
-    dispatch({ type: 'uiAction', action: { type: 'startNextSector' } });
+    dispatch({ type: 'uiAction', action: { type: 'startNextSector', seed: generateRunSeed() } });
     dispatch({ type: 'resetEngine' });
   }, [dispatch]);
 
@@ -220,7 +221,10 @@ export const useGameActions = ({
   const startCustomMap = useCallback(
     (layout: number[][]) => {
       playSFX('click');
-      dispatch({ type: 'uiAction', action: { type: 'startCustomMap', layout } });
+      dispatch({
+        type: 'uiAction',
+        action: { type: 'startCustomMap', layout, seed: generateRunSeed() },
+      });
       dispatch({ type: 'resetEngine' });
     },
     [dispatch, playSFX],

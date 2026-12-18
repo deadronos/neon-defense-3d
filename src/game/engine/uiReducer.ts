@@ -12,6 +12,7 @@ import type { MetaProgressionState, MetaUpgradeId } from '../metaProgression';
 import { getResearchCost, MAX_RESEARCH_LEVEL } from '../utils';
 
 import type { EngineEvent } from './events';
+import { DEFAULT_RUN_SEED } from './rng';
 
 export const MAX_LIVES = 20;
 
@@ -50,13 +51,15 @@ export interface UiState {
   roguePhaseCompleted: boolean;
   customMapSeed: string | null;
   customMapLayout: number[][] | null;
+  /** Seed for the deterministic run-scoped engine RNG; persisted in checkpoints. */
+  runSeed: string;
 }
 
 export type UiAction =
-  | { type: 'startGame' }
+  | { type: 'startGame'; seed?: string }
   | { type: 'resetGame' }
   | { type: 'factoryReset' }
-  | { type: 'startNextSector' }
+  | { type: 'startNextSector'; seed?: string }
   | { type: 'purchaseUpgrade'; upgrade: UpgradeType; cost: number }
   | { type: 'purchaseMetaUpgrade'; upgrade: MetaUpgradeId }
   | { type: 'refundMetaUpgrades' }
@@ -72,7 +75,7 @@ export type UiAction =
   | { type: 'startRogueliteRun'; seed: string }
   | { type: 'nextRoguePhase'; seed: string; layout: number[][] | null }
   | { type: 'setCustomMapLayout'; layout: number[][] }
-  | { type: 'startCustomMap'; layout: number[][] };
+  | { type: 'startCustomMap'; layout: number[][]; seed?: string };
 
 export const createInitialUiState = (): UiState => ({
   money: 150,
@@ -98,6 +101,7 @@ export const createInitialUiState = (): UiState => ({
   roguePhaseCompleted: false,
   customMapSeed: null,
   customMapLayout: null,
+  runSeed: DEFAULT_RUN_SEED,
 });
 
 const handleLivesLost = (state: UiState, amount: number): UiState => {
@@ -203,7 +207,7 @@ const startingMoney = (state: UiState) => {
 const startingLives = (state: UiState) =>
   MAX_LIVES + getMetaBonuses(state.metaProgression.upgrades).maxLives;
 
-const resetRunFields = (state: UiState) => ({
+const resetRunFields = (state: UiState, runSeed: string) => ({
   lives: startingLives(state),
   money: startingMoney(state),
   wave: 1,
@@ -214,6 +218,7 @@ const resetRunFields = (state: UiState) => ({
   lastRunShardsAwarded: 0,
   selectedEntityId: null,
   selectedTower: null,
+  runSeed,
 });
 
 // eslint-disable-next-line complexity
@@ -222,7 +227,7 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
     case 'startGame':
       return {
         ...state,
-        ...resetRunFields(state),
+        ...resetRunFields(state, action.seed ?? DEFAULT_RUN_SEED),
         gameMode: 'CLASSIC',
         roguePhase: 1,
         roguePhaseCompleted: false,
@@ -235,7 +240,7 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
     case 'resetGame':
       return {
         ...state,
-        ...resetRunFields(state),
+        ...resetRunFields(state, DEFAULT_RUN_SEED),
         gameStatus: 'idle',
         currentMapIndex: 0,
       };
@@ -248,7 +253,7 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
     case 'startNextSector':
       return {
         ...state,
-        ...resetRunFields(state),
+        ...resetRunFields(state, action.seed ?? DEFAULT_RUN_SEED),
         currentMapIndex: state.currentMapIndex + 1,
         sessionNonce: state.sessionNonce + 1,
         gameStatus: 'playing',
@@ -295,7 +300,7 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
     case 'startRogueliteRun':
       return {
         ...state,
-        ...resetRunFields(state),
+        ...resetRunFields(state, action.seed),
         gameMode: 'ROGUELITE',
         gameStatus: 'playing',
         roguePhase: 1,
@@ -321,6 +326,7 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
         roguePhaseCompleted: false,
         customMapSeed: action.seed,
         customMapLayout: action.layout,
+        runSeed: action.seed,
         sessionNonce: state.sessionNonce + 1,
         gameStatus: 'playing',
       };
@@ -329,7 +335,7 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
     case 'startCustomMap':
       return {
         ...state,
-        ...resetRunFields(state),
+        ...resetRunFields(state, action.seed ?? DEFAULT_RUN_SEED),
         gameMode: 'CLASSIC',
         roguePhase: 1,
         roguePhaseCompleted: false,
