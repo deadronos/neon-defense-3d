@@ -1,5 +1,5 @@
-import { TOWER_CONFIGS } from '../../constants';
 import type { TargetingMode, TowerType, Vector2 } from '../../types';
+import { TOWER_CONFIGS } from '../config/towerConfigs';
 import { applyEngineRuntimeAction } from '../engine/runtime';
 import type { EngineRuntimeAction, EngineRuntimeState } from '../engine/runtime';
 import { allocateId, applyEnginePatch, createInitialEngineState } from '../engine/state';
@@ -86,7 +86,7 @@ export const runtimeReducer = (state: RuntimeState, action: RuntimeAction): Runt
     case 'upgradeTower': {
       const tower = state.engine.towers.find((t) => t.id === action.id);
       if (!tower) return state;
-      const stats = getTowerStats(tower.type as TowerType, tower.level, {
+      const stats = getTowerStats(tower.type, tower.level, {
         upgrades: state.ui.upgrades,
         metaUpgrades: state.ui.metaProgression.upgrades,
         activeSynergies: tower.activeSynergies,
@@ -103,7 +103,7 @@ export const runtimeReducer = (state: RuntimeState, action: RuntimeAction): Runt
     case 'sellTower': {
       const tower = state.engine.towers.find((t) => t.id === action.id);
       if (!tower) return state;
-      const refund = calculateTowerRefundValue(tower.type as TowerType, tower.level);
+      const refund = calculateTowerRefundValue(tower.type, tower.level);
 
       const filteredTowers = state.engine.towers.filter((t) => t.id !== action.id);
       const synergies = calculateSynergies(filteredTowers);

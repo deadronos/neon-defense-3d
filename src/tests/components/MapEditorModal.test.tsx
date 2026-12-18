@@ -4,8 +4,8 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MapEditorModal } from '../../components/ui/MapEditorModal';
-import { INITIAL_MAP_LAYOUT, MAP_HEIGHT, MAP_WIDTH } from '../../constants';
 import { exportCustomMapJson } from '../../game/maps/customMap';
+import { INITIAL_MAP_LAYOUT, MAP_HEIGHT, MAP_WIDTH } from '../../game/maps/mapLayouts';
 import { TileType } from '../../types';
 
 describe('MapEditorModal', () => {

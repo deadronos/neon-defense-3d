@@ -1,7 +1,6 @@
 import { UpgradeType } from '../../types';
-import type { GraphicsQuality, TowerType } from '../../types';
+import type { GraphicsQuality, TowerType, UpgradeLevels } from '../../types';
 import {
-  calculateRunShardReward,
   createInitialMetaProgression,
   getMetaBonuses,
   purchaseMetaUpgrade as applyPurchaseMetaUpgrade,
@@ -9,9 +8,20 @@ import {
   refundAllMetaUpgrades,
 } from '../metaProgression';
 import type { MetaProgressionState, MetaUpgradeId } from '../metaProgression';
+import {
+  calculateGameOverHighestWave,
+  calculateGameOverShards,
+  calculateResearchReward,
+  calculateRoguelitePhaseShards,
+  calculateSectorEndWave,
+  calculateSectorVictoryShards,
+  calculateStartingMoney,
+  isSectorCompleteWave,
+} from '../progression';
 import { getResearchCost, MAX_RESEARCH_LEVEL } from '../utils';
 
 import type { EngineEvent } from './events';
+import { DEFAULT_RUN_SEED } from './rng';
 
 export const MAX_LIVES = 20;
 
@@ -31,9 +41,7 @@ export interface UiState {
   totalDamageDealt: number;
   totalCurrencyEarned: number;
   graphicsQuality: GraphicsQuality;
-  upgrades: {
-    [key in UpgradeType]?: number;
-  };
+  upgrades: UpgradeLevels;
   metaProgression: MetaProgressionState;
   lastRunShardsAwarded: number;
   /**
@@ -52,13 +60,15 @@ export interface UiState {
   roguePhaseCompleted: boolean;
   customMapSeed: string | null;
   customMapLayout: number[][] | null;
+  /** Seed for the deterministic run-scoped engine RNG; persisted in checkpoints. */
+  runSeed: string;
 }
 
 export type UiAction =
-  | { type: 'startGame' }
+  | { type: 'startGame'; seed?: string }
   | { type: 'resetGame' }
   | { type: 'factoryReset' }
-  | { type: 'startNextSector' }
+  | { type: 'startNextSector'; seed?: string }
   | { type: 'purchaseUpgrade'; upgrade: UpgradeType; cost: number }
   | { type: 'purchaseMetaUpgrade'; upgrade: MetaUpgradeId }
   | { type: 'refundMetaUpgrades' }
@@ -74,7 +84,7 @@ export type UiAction =
   | { type: 'startRogueliteRun'; seed: string }
   | { type: 'nextRoguePhase'; seed: string; layout: number[][] | null }
   | { type: 'setCustomMapLayout'; layout: number[][] }
-  | { type: 'startCustomMap'; layout: number[][] };
+  | { type: 'startCustomMap'; layout: number[][]; seed?: string };
 
 export const createInitialUiState = (): UiState => ({
   money: 150,
@@ -100,6 +110,7 @@ export const createInitialUiState = (): UiState => ({
   roguePhaseCompleted: false,
   customMapSeed: null,
   customMapLayout: null,
+  runSeed: DEFAULT_RUN_SEED,
 });
 
 const handleLivesLost = (state: UiState, amount: number): UiState => {
@@ -111,16 +122,16 @@ const handleLivesLost = (state: UiState, amount: number): UiState => {
       gameStatus: lives <= 0 ? 'gameover' : state.gameStatus,
     };
   }
-  const wavesCleared = Math.max(0, state.wave - 1);
-  const roguePhasesCleared = state.gameMode === 'ROGUELITE' ? Math.max(0, state.roguePhase - 1) : 0;
-  const shardsEarned = calculateRunShardReward({
-    wavesCleared,
-    isVictory: false,
+  const shardsEarned = calculateGameOverShards({
+    wave: state.wave,
     gameMode: state.gameMode,
-    roguePhasesCleared,
+    roguePhase: state.roguePhase,
   });
-  const highestWave =
-    state.gameMode === 'ROGUELITE' ? (state.roguePhase - 1) * 10 + wavesCleared : state.wave;
+  const highestWave = calculateGameOverHighestWave({
+    wave: state.wave,
+    gameMode: state.gameMode,
+    roguePhase: state.roguePhase,
+  });
   return {
     ...state,
     lives,
@@ -131,14 +142,9 @@ const handleLivesLost = (state: UiState, amount: number): UiState => {
 };
 
 const handleWaveCompleted = (state: UiState, wave: number): UiState => {
-  if (wave <= 0 || wave % 10 !== 0 || state.gameStatus !== 'playing') return state;
+  if (!isSectorCompleteWave(wave) || state.gameStatus !== 'playing') return state;
   if (state.gameMode === 'ROGUELITE') {
-    const shardsEarned = calculateRunShardReward({
-      wavesCleared: 10,
-      isVictory: false,
-      gameMode: 'ROGUELITE',
-      roguePhasesCleared: 1,
-    });
+    const shardsEarned = calculateRoguelitePhaseShards();
     return {
       ...state,
       roguePhaseCompleted: true,
@@ -146,18 +152,16 @@ const handleWaveCompleted = (state: UiState, wave: number): UiState => {
       metaProgression: recordMetaRunReward(
         state.metaProgression,
         shardsEarned,
-        state.roguePhase * 10,
+        calculateSectorEndWave(state.roguePhase),
         false,
       ),
     };
   }
-  const earnedRP =
-    3 + Math.min(5, Math.floor(state.totalDamageDealt / 5000 + state.totalCurrencyEarned / 2500));
-  const shardsEarned = calculateRunShardReward({
-    wavesCleared: 10,
-    isVictory: true,
-    gameMode: 'CLASSIC',
+  const earnedRP = calculateResearchReward({
+    totalDamageDealt: state.totalDamageDealt,
+    totalCurrencyEarned: state.totalCurrencyEarned,
   });
+  const shardsEarned = calculateSectorVictoryShards();
   return {
     ...state,
     gameStatus: 'victory',
@@ -197,15 +201,13 @@ const reduceEngineEvent = (state: UiState, event: EngineEvent): UiState => {
 
 const startingMoney = (state: UiState) => {
   const { startingCredits } = getMetaBonuses(state.metaProgression.upgrades);
-  return Math.floor(
-    (150 + startingCredits) * (1 + (state.upgrades[UpgradeType.GLOBAL_GREED] ?? 0) * 0.05),
-  );
+  return calculateStartingMoney(state.upgrades[UpgradeType.GLOBAL_GREED] ?? 0, startingCredits);
 };
 
 const startingLives = (state: UiState) =>
   MAX_LIVES + getMetaBonuses(state.metaProgression.upgrades).maxLives;
 
-const resetRunFields = (state: UiState) => ({
+const resetRunFields = (state: UiState, runSeed: string) => ({
   lives: startingLives(state),
   money: startingMoney(state),
   wave: 1,
@@ -216,6 +218,7 @@ const resetRunFields = (state: UiState) => ({
   lastRunShardsAwarded: 0,
   selectedEntityId: null,
   selectedTower: null,
+  runSeed,
 });
 
 // eslint-disable-next-line complexity
@@ -224,7 +227,7 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
     case 'startGame':
       return {
         ...state,
-        ...resetRunFields(state),
+        ...resetRunFields(state, action.seed ?? DEFAULT_RUN_SEED),
         gameMode: 'CLASSIC',
         roguePhase: 1,
         roguePhaseCompleted: false,
@@ -237,7 +240,7 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
     case 'resetGame':
       return {
         ...state,
-        ...resetRunFields(state),
+        ...resetRunFields(state, DEFAULT_RUN_SEED),
         gameStatus: 'idle',
         currentMapIndex: 0,
       };
@@ -250,7 +253,7 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
     case 'startNextSector':
       return {
         ...state,
-        ...resetRunFields(state),
+        ...resetRunFields(state, action.seed ?? DEFAULT_RUN_SEED),
         currentMapIndex: state.currentMapIndex + 1,
         sessionNonce: state.sessionNonce + 1,
         gameStatus: 'playing',
@@ -297,7 +300,7 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
     case 'startRogueliteRun':
       return {
         ...state,
-        ...resetRunFields(state),
+        ...resetRunFields(state, action.seed),
         gameMode: 'ROGUELITE',
         gameStatus: 'playing',
         roguePhase: 1,
@@ -323,6 +326,7 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
         roguePhaseCompleted: false,
         customMapSeed: action.seed,
         customMapLayout: action.layout,
+        runSeed: action.seed,
         sessionNonce: state.sessionNonce + 1,
         gameStatus: 'playing',
       };
@@ -331,7 +335,7 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
     case 'startCustomMap':
       return {
         ...state,
-        ...resetRunFields(state),
+        ...resetRunFields(state, action.seed ?? DEFAULT_RUN_SEED),
         gameMode: 'CLASSIC',
         roguePhase: 1,
         roguePhaseCompleted: false,

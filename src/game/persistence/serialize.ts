@@ -26,6 +26,7 @@ export const serializeCheckpoint = (ui: UiState, engine: EngineState): SaveV1 =>
     ui: {
       currentMapIndex: ui.currentMapIndex,
       gameMode: ui.gameMode,
+      runSeed: ui.runSeed,
       ...(ui.gameMode === 'ROGUELITE' && {
         roguePhase: ui.roguePhase,
         customMapSeed: ui.customMapSeed,

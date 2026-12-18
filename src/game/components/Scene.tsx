@@ -3,9 +3,9 @@ import { EffectComposer, Bloom, Vignette, ChromaticAberration } from '@react-thr
 import React from 'react';
 import * as THREE from 'three';
 
-import { MAP_WIDTH, MAP_HEIGHT, TILE_SIZE } from '../../constants';
 import { useGameCallbacks, useUiSelector } from '../gameContexts';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
+import { MAP_WIDTH, MAP_HEIGHT, TILE_SIZE } from '../maps/mapLayouts';
 import { useAdaptiveQualityStore } from '../perf/adaptiveQualityStore';
 import { resolveEffectiveQualityProfile } from '../perf/dprTuning';
 import { RogueliteManager } from '../RogueliteManager';

@@ -2,10 +2,10 @@ import type { ThreeEvent } from '@react-three/fiber';
 import React, { useEffect, useState, useRef } from 'react';
 import * as THREE from 'three';
 
-import { TOWER_CONFIGS } from '../../constants';
 import { TowerType } from '../../types';
 import type { TowerEntity } from '../../types';
 import { lerp } from '../../utils/math';
+import { TOWER_CONFIGS } from '../config/towerConfigs';
 import { useGameUi, useRenderState } from '../gameContexts';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { getTowerStats } from '../utils';

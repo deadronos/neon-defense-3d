@@ -2,11 +2,11 @@ import { render } from '@testing-library/react';
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { TOWER_CONFIGS } from '../../constants';
 import { InstancedExplosions } from '../../game/components/Effects';
 import { InstancedEnemies } from '../../game/components/Enemies';
 import { InstancedTowers } from '../../game/components/InstancedTowers';
 import type { InstancedUpdaterOptions } from '../../game/components/instancing/useInstancedUpdater';
+import { TOWER_CONFIGS } from '../../game/config/towerConfigs';
 import { createInitialRenderState, type RenderState } from '../../game/renderStateUtils';
 import { TowerType, type EnemyEntity, type TowerEntity } from '../../types';
 

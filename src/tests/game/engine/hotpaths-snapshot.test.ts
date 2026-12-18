@@ -2,8 +2,8 @@
 
 import { describe, it, expect } from 'vitest';
 
-import { TILE_SIZE } from '../../../constants';
 import { stepEngine, type EngineCache, type EngineTickContext } from '../../../game/engine/step';
+import { TILE_SIZE } from '../../../game/maps/mapLayouts';
 
 import { buildScenario } from './__fixtures__/hotpaths-scenario';
 

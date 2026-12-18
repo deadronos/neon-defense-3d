@@ -1,4 +1,4 @@
-import { MAP_HEIGHT, MAP_WIDTH } from '../../../constants';
+import { MAP_HEIGHT, MAP_WIDTH } from '../../maps/mapLayouts';
 import { distanceSquared } from '../math';
 import { writeEnemyWorldPosition } from '../selectors';
 import { forEachNearbyEnemy } from '../spatial';

@@ -1,24 +1,20 @@
 // @vitest-environment node
 
 /**
- * Test suite for verifying game constants and configuration.
+ * Test suite for map layout, pathfinding, and entity configuration modules.
  * Ensures map dimensions, pathfinding generation, and entity configurations are valid.
  */
 import { describe, it, expect } from 'vitest';
 
-import {
-  MAP_WIDTH,
-  MAP_HEIGHT,
-  TILE_SIZE,
-  INITIAL_PATH,
-  ENEMY_TYPES,
-  TOWER_CONFIGS,
-  generatePath,
-} from '@/constants';
+import { ENEMY_TYPES } from '../game/config/enemyConfigs';
+import { TOWER_CONFIGS } from '../game/config/towerConfigs';
+import { INITIAL_PATH } from '../game/maps/initialPath';
+import { MAP_WIDTH, MAP_HEIGHT, TILE_SIZE } from '../game/maps/mapLayouts';
+import { generatePath } from '../game/maps/pathfinding';
 
 const makeEmptyMap = () => Array.from({ length: MAP_HEIGHT }, () => Array(MAP_WIDTH).fill(0));
 
-describe('constants', () => {
+describe('game config modules', () => {
   it('has correct map width and height', () => {
     expect(MAP_WIDTH).toBe(12);
     expect(MAP_HEIGHT).toBe(8);

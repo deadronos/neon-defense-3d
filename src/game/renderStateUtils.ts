@@ -4,7 +4,7 @@ import type {
   ProjectileEntity,
   TowerEntity,
   EnemyConfig,
-  TowerType,
+  EnemyTypeName,
   Position3,
 } from '../types';
 import { gridKey } from '../utils/gridKey';
@@ -61,7 +61,7 @@ export const syncRenderState = (
   engine: EngineState,
   renderState: RenderState,
   context: {
-    enemyTypeMap: Map<string, EnemyConfig>;
+    enemyTypeMap: Map<EnemyTypeName, EnemyConfig>;
     pathWaypoints: readonly EngineVector2[];
     tileSize: number;
   },
@@ -143,7 +143,7 @@ export const syncRenderState = (
   for (const engTower of engine.towers) {
     const tower: TowerEntity = {
       id: engTower.id,
-      type: engTower.type as TowerType,
+      type: engTower.type,
       gridPos: [engTower.gridPosition[0], engTower.gridPosition[1]],
       position: [engTower.gridPosition[0] * tileSize, 0.5, engTower.gridPosition[1] * tileSize],
       lastFired: engTower.lastFired,

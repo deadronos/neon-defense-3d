@@ -1,5 +1,6 @@
-import { MAP_HEIGHT, MAP_WIDTH, generatePath } from '../../constants';
 import { TileType } from '../../types';
+import { MAP_HEIGHT, MAP_WIDTH } from '../maps/mapLayouts';
+import { generatePath } from '../maps/pathfinding';
 
 import type { SaveV1 } from './types';
 import { isRecord } from './utils';
@@ -56,6 +57,10 @@ const validateUi = (ui: Record<string, unknown>, errors: string[]) => {
   }
 
   if (!hasValidMapMetadata(ui)) errors.push('Invalid procedural map metadata.');
+
+  if (ui.runSeed !== undefined && ui.runSeed !== null && typeof ui.runSeed !== 'string') {
+    errors.push('ui.runSeed must be a string.');
+  }
 
   const money = ui.money;
   if (typeof money !== 'number' || !Number.isInteger(money) || money < 0) {

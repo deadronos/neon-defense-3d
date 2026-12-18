@@ -84,7 +84,9 @@ The output will be in the `dist` directory.
 - **`src/components/`**: UI overlay components.
   - `UI.tsx`: HUD, menus, and interaction panels.
 - **`src/types.ts`**: TypeScript definitions for game entities and state.
-- **`src/constants.ts`**: Game configuration (map layout, enemy stats, tower stats).
+- **`src/game/maps/`**: Map layouts, pathfinding, and custom map helpers.
+- **`src/game/config/`**: Tower and enemy configuration (`towerConfigs.ts`, `enemyConfigs.ts`).
+- **`src/theme/palette.ts`**: Shared color palette.
 
 ## 🛠️ Development
 

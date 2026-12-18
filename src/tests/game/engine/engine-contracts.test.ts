@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { mergeEvents } from '../../../game/engine/events';
-import { createDeterministicRng } from '../../../game/engine/rng';
+import { createDeterministicRng, createSeededRng } from '../../../game/engine/rng';
 import { applyEngineRuntimeAction } from '../../../game/engine/runtime';
 import {
   selectEnemyWorldPosition,
@@ -14,11 +14,22 @@ import {
   applyEnginePatch,
   createInitialEngineState,
   engineReducer,
+  mergePatch,
   removeEffectById,
   resolveEngineTick,
 } from '../../../game/engine/state';
-import type { EngineEnemy, EngineEvents, EngineTickResult } from '../../../game/engine/types';
+import type {
+  EngineEnemy,
+  EngineEvents,
+  EnginePatch,
+  EngineTickResult,
+} from '../../../game/engine/types';
 import { createInitialUiState } from '../../../game/engine/uiReducer';
+
+const sampleSeededRngSequence = (seed: string) => {
+  const rng = createSeededRng(seed);
+  return [rng(), rng(), rng(), rng()];
+};
 
 describe('engine id allocation', () => {
   it('increments deterministic counters per entity type', () => {
@@ -31,6 +42,62 @@ describe('engine id allocation', () => {
     expect(projectileId).toBe('projectile-1');
     expect(secondEnemy).toBe('enemy-2');
     expect(finalState.idCounters).toEqual({ enemy: 2, tower: 0, projectile: 1, effect: 0 });
+  });
+});
+
+describe('mergePatch', () => {
+  it('applies defined fields from next while ignoring explicit undefined', () => {
+    const base: EnginePatch = {
+      towers: [],
+      projectiles: [],
+      effects: [{ id: 'fx-1', type: 'hit', position: [0, 0, 0] }],
+    };
+    const next: EnginePatch = {
+      towers: undefined,
+      projectiles: [],
+      wave: {
+        wave: 2,
+        phase: 'spawning',
+        enemiesRemainingToSpawn: 3,
+        enemiesAlive: 0,
+        timerMs: 100,
+        spawnIntervalMs: 1000,
+      },
+    };
+
+    const merged = mergePatch(base, next);
+
+    expect(merged.towers).toBe(base.towers);
+    expect(merged.effects).toBe(base.effects);
+    expect(merged.projectiles).toBe(next.projectiles);
+    expect(merged.wave).toBe(next.wave);
+  });
+
+  it('merges partial idCounters key-by-key with next values winning', () => {
+    const merged = mergePatch(
+      { idCounters: { enemy: 2, projectile: 1 } },
+      { idCounters: { projectile: 4, effect: 1 } },
+    );
+
+    expect(merged.idCounters).toEqual({ enemy: 2, projectile: 4, effect: 1 });
+  });
+
+  it('treats an explicit null wave as a defined override', () => {
+    const merged = mergePatch(
+      {
+        wave: {
+          wave: 1,
+          phase: 'active',
+          enemiesRemainingToSpawn: 0,
+          enemiesAlive: 0,
+          timerMs: 0,
+          spawnIntervalMs: 1000,
+        },
+      },
+      { wave: null },
+    );
+
+    expect(merged.wave).toBeNull();
   });
 });
 
@@ -162,7 +229,7 @@ describe('selectors keep math in grid space', () => {
   it('derives enemy world positions without three.js', () => {
     const enemy: EngineEnemy = {
       id: 'enemy-1',
-      type: 'basic',
+      type: 'Drone',
       pathIndex: 0,
       progress: 0.5,
       hp: 10,
@@ -175,7 +242,7 @@ describe('selectors keep math in grid space', () => {
   it('interpolates projectiles using enemy selectors', () => {
     const enemy: EngineEnemy = {
       id: 'enemy-2',
-      type: 'basic',
+      type: 'Drone',
       pathIndex: 1,
       progress: 0.25,
       hp: 10,
@@ -205,6 +272,16 @@ describe('rng injection', () => {
     const sequenceA = [rngA(), rngA(), rngA()];
     const sequenceB = [rngB(), rngB(), rngB()];
     expect(sequenceA).toEqual(sequenceB);
+  });
+
+  it('creates a deterministic sequence from a string seed and varies across seeds', () => {
+    const first = sampleSeededRngSequence('alpha-seed');
+    expect(sampleSeededRngSequence('alpha-seed')).toEqual(first);
+    expect(sampleSeededRngSequence('gamma-seed')).not.toEqual(first);
+    for (const value of first) {
+      expect(value).toBeGreaterThanOrEqual(0);
+      expect(value).toBeLessThan(1);
+    }
   });
 });
 

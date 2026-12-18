@@ -2,7 +2,7 @@
 
 import { describe, it, expect } from 'vitest';
 
-import { TOWER_CONFIGS } from '../../constants';
+import { TOWER_CONFIGS } from '../../game/config/towerConfigs';
 import { calculateSynergies } from '../../game/synergies';
 import {
   calculateTowerRefundValue,

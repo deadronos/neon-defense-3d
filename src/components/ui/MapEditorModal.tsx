@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
-import { INITIAL_MAP_LAYOUT, MAP_HEIGHT, MAP_WIDTH } from '../../constants';
 import {
   cloneMapLayout,
   createEmptyMapLayout,
@@ -12,6 +11,7 @@ import {
   validateMapLayout,
 } from '../../game/maps/customMap';
 import type { CustomMapDefinition } from '../../game/maps/customMap';
+import { INITIAL_MAP_LAYOUT, MAP_HEIGHT, MAP_WIDTH } from '../../game/maps/mapLayouts';
 import { TileType } from '../../types';
 
 import { ModalFrame } from './ModalFrame';

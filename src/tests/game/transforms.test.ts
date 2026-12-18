@@ -2,7 +2,6 @@
 
 import { describe, it, expect } from 'vitest';
 
-import { MAP_LAYOUTS, TILE_SIZE } from '../../constants';
 import type {
   EngineEnemy,
   EngineProjectile,
@@ -11,6 +10,7 @@ import type {
   EngineVector3,
   EngineWaveState,
 } from '../../game/engine/types';
+import { MAP_LAYOUTS, TILE_SIZE } from '../../game/maps/mapLayouts';
 import {
   buildEnemyTypeMap,
   toWaveState,

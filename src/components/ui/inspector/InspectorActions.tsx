@@ -2,14 +2,14 @@ import React, { useEffect, useState } from 'react';
 
 import type { MetaUpgradeLevels } from '../../../game/metaProgression';
 import { getTowerStats, calculateTowerRefundValue } from '../../../game/utils';
-import type { TowerEntity, UpgradeType } from '../../../types';
+import type { TowerEntity, UpgradeLevels } from '../../../types';
 import { Badge } from '../../ui/badge';
 import { Button } from '../../ui/button';
 import { useGameShortcut } from '../useGameShortcut';
 
 interface InspectorActionsProps {
   selectedTowerEntity: TowerEntity;
-  upgrades: { [key in UpgradeType]?: number };
+  upgrades: UpgradeLevels;
   metaUpgrades?: MetaUpgradeLevels;
   money: number;
   shortcutsEnabled?: boolean;

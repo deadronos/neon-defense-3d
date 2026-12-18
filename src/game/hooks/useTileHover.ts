@@ -2,10 +2,10 @@ import type { ThreeEvent } from '@react-three/fiber';
 import { useCallback, useEffect, useRef, useMemo } from 'react';
 import * as THREE from 'three';
 
-import { TILE_SIZE } from '../../constants';
 import { TileType } from '../../types';
 import { gridKey } from '../../utils/gridKey';
 import { useWorld } from '../gameContexts';
+import { TILE_SIZE } from '../maps/mapLayouts';
 import { canLinkTowers } from '../synergies';
 import { getTowerStats } from '../utils';
 

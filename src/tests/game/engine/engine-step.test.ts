@@ -2,10 +2,13 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { createDeterministicRng } from '../../../game/engine/rng';
+import type { EngineEvent } from '../../../game/engine/events';
+import { createDeterministicRng, createSeededRng } from '../../../game/engine/rng';
 import { applyEnginePatch, createInitialEngineState } from '../../../game/engine/state';
 import { stepEngine } from '../../../game/engine/step';
 import type { EngineTower, EngineEnemy } from '../../../game/engine/types';
+import { INITIAL_PATH } from '../../../game/maps/initialPath';
+import { TILE_SIZE } from '../../../game/maps/mapLayouts';
 import { TowerType } from '../../../types';
 
 const path = [
@@ -30,6 +33,35 @@ const createPreparedState = (enemies: EngineEnemy[] = [], towers: EngineTower[] 
       spawnIntervalMs: 1000,
     },
   });
+
+const createSpawningWaveTwoState = () =>
+  applyEnginePatch(createInitialEngineState(), {
+    wave: {
+      wave: 2,
+      phase: 'spawning',
+      enemiesRemainingToSpawn: 12,
+      enemiesAlive: 0,
+      timerMs: 0,
+      spawnIntervalMs: 1800,
+    },
+  });
+
+const runSeededSimulation = (seed: string, ticks: number) => {
+  const rng = createSeededRng(seed);
+  let state = createSpawningWaveTwoState();
+  const events: EngineEvent[] = [];
+  for (let tick = 0; tick < ticks; tick += 1) {
+    const result = stepEngine(
+      state,
+      INITIAL_PATH,
+      { deltaMs: 100, nowMs: tick * 100, rng },
+      { tileSize: TILE_SIZE },
+    );
+    state = result.state;
+    events.push(...result.events.immediate, ...result.events.deferred);
+  }
+  return { state, events };
+};
 
 describe('engine stepEngine', () => {
   it('spawns enemies for the wave and advances them in the same tick', () => {
@@ -190,5 +222,51 @@ describe('engine stepEngine', () => {
     // Enemy should leak
     expect(result.events.immediate).toContainEqual(expect.objectContaining({ type: 'LivesLost' }));
     expect(result.patch.enemies).toEqual([]);
+  });
+});
+
+describe('seeded simulation determinism', () => {
+  it('replays identical engine state and events over N ticks for the same seed', () => {
+    const first = runSeededSimulation('alpha-seed', 60);
+    const second = runSeededSimulation('alpha-seed', 60);
+
+    expect(first.state).toEqual(second.state);
+    expect(first.events).toEqual(second.events);
+  });
+
+  it('matches the golden state for a fixed seed and diverges for another seed', () => {
+    const run = runSeededSimulation('alpha-seed', 60);
+
+    expect({
+      wave: run.state.wave,
+      idCounters: run.state.idCounters,
+      enemies: run.state.enemies.map((enemy) => ({
+        id: enemy.id,
+        type: enemy.type,
+        hp: enemy.hp,
+        shield: enemy.shield,
+        pathIndex: enemy.pathIndex,
+        progress: Math.round(enemy.progress * 1000) / 1000,
+      })),
+    }).toEqual({
+      wave: {
+        wave: 2,
+        phase: 'spawning',
+        enemiesRemainingToSpawn: 8,
+        enemiesAlive: 4,
+        timerMs: 1200,
+        spawnIntervalMs: 1800,
+      },
+      idCounters: { enemy: 4, tower: 0, projectile: 0, effect: 0 },
+      enemies: [
+        { id: 'enemy-1', type: 'Scout', hp: 42, shield: 15, pathIndex: 16, progress: 0.2 },
+        { id: 'enemy-2', type: 'Drone', hp: 70, shield: 0, pathIndex: 6, progress: 0.875 },
+        { id: 'enemy-3', type: 'Scout', hp: 42, shield: 15, pathIndex: 5, progress: 0.625 },
+        { id: 'enemy-4', type: 'Drone', hp: 70, shield: 0, pathIndex: 2, progress: 0.375 },
+      ],
+    });
+
+    const other = runSeededSimulation('gamma-seed', 60);
+    expect(other.state).not.toEqual(run.state);
   });
 });

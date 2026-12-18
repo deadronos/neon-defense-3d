@@ -3,11 +3,11 @@ import { StrictMode } from 'react';
 import type { PropsWithChildren } from 'react';
 import { expect, it, vi } from 'vitest';
 
-import { INITIAL_MAP_LAYOUT, MAP_HEIGHT, MAP_WIDTH } from '../../constants';
 import { createInitialEngineState } from '../../game/engine/state';
 import { createInitialUiState } from '../../game/engine/uiReducer';
 import { useGame } from '../../game/gameContexts';
 import { GameProvider } from '../../game/GameState';
+import { INITIAL_MAP_LAYOUT, MAP_HEIGHT, MAP_WIDTH } from '../../game/maps/mapLayouts';
 import { loadCheckpoint, saveCheckpoint, serializeCheckpoint } from '../../game/persistence';
 import { RogueliteManager } from '../../game/RogueliteManager';
 import { generateProceduralMap } from '../../game/wfc/generateMap';

@@ -2,12 +2,12 @@ import { useFrame } from '@react-three/fiber';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 
-import { TILE_SIZE, MAP_WIDTH, MAP_HEIGHT } from '../../constants';
 import { TileType } from '../../types';
 import { useWorld } from '../gameContexts';
 import { createGridGeometry } from '../geometry/grid';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { useTileHover } from '../hooks/useTileHover';
+import { TILE_SIZE, MAP_WIDTH, MAP_HEIGHT } from '../maps/mapLayouts';
 import {
   createTileMaterial,
   createGridMaterial,

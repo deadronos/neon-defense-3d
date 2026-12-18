@@ -2,9 +2,9 @@ import { render } from '@testing-library/react';
 import { InstancedMesh, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
 import { expect, it, vi } from 'vitest';
 
-import { TOWER_CONFIGS } from '../../constants';
 import { InstancedTowers } from '../../game/components/InstancedTowers';
 import type { InstancedUpdaterOptions } from '../../game/components/instancing/useInstancedUpdater';
+import { TOWER_CONFIGS } from '../../game/config/towerConfigs';
 import type { EngineTower } from '../../game/engine/types';
 import { createInitialRenderState, syncRenderState } from '../../game/renderStateUtils';
 import { createInitialRuntimeState } from '../../game/stores/runtimeReducer';

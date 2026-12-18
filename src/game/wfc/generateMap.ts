@@ -1,5 +1,5 @@
-import { generatePath } from '../../constants';
 import { TileType } from '../../types';
+import { generatePath } from '../maps/pathfinding';
 
 import { createRNG } from './rng';
 

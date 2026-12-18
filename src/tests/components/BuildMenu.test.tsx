@@ -4,7 +4,7 @@ import React from 'react';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 
 import { BuildMenu } from '../../components/ui/BuildMenu';
-import { TOWER_CONFIGS } from '../../constants';
+import { TOWER_CONFIGS } from '../../game/config/towerConfigs';
 import { TowerType } from '../../types';
 
 describe('BuildMenu', () => {

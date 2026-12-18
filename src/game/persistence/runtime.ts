@@ -1,8 +1,9 @@
-import { MAP_LAYOUTS } from '../../constants';
+import { DEFAULT_RUN_SEED } from '../engine/rng';
 import { createInitialEngineState, allocateId, applyEnginePatch } from '../engine/state';
 import type { EngineState } from '../engine/types';
 import type { UiState } from '../engine/uiReducer';
 import { createInitialWaveState } from '../engine/wave';
+import { MAP_LAYOUTS } from '../maps/mapLayouts';
 import { calculateSynergies } from '../synergies';
 
 import { knownUpgradeKeys } from './constants';
@@ -23,6 +24,7 @@ export const buildRuntimeFromCheckpoint = (
     customMapSeed: save.ui.customMapSeed ?? null,
     customMapLayout:
       save.ui.customMapLayout ?? (save.ui.currentMapIndex < 0 ? MAP_LAYOUTS[0] : null),
+    runSeed: save.ui.runSeed ?? save.ui.customMapSeed ?? DEFAULT_RUN_SEED,
     money: save.ui.money,
     lives: save.ui.lives,
     wave: save.checkpoint.waveToStart,

@@ -1,4 +1,4 @@
-import type { GraphicsQuality, TargetingMode } from '../../types';
+import type { GraphicsQuality, TargetingMode, TowerType } from '../../types';
 
 export type Quality = GraphicsQuality;
 
@@ -14,6 +14,8 @@ export interface SaveV1 {
     roguePhase?: number;
     customMapSeed?: string | null;
     customMapLayout?: number[][] | null;
+    /** Seed for the deterministic run-scoped engine RNG. */
+    runSeed?: string | null;
     money: number;
     lives: number;
     totalEarned: number;
@@ -26,7 +28,7 @@ export interface SaveV1 {
   checkpoint: {
     waveToStart: number;
     towers: Array<{
-      type: string;
+      type: TowerType;
       targetingMode?: TargetingMode;
       level: number;
       x: number;

@@ -1,11 +1,12 @@
 import { useCallback } from 'react';
 
-import { MAP_LAYOUTS, TILE_SIZE, TOWER_CONFIGS, generatePath } from '../../constants';
 import type { GraphicsQuality, TargetingMode, TowerType, UpgradeType } from '../../types';
 import { TileType } from '../../types';
 import { gridKey } from '../../utils/gridKey';
-import { createInitialEngineState } from '../engine/state';
-import { uiReducer } from '../engine/uiReducer';
+import { TOWER_CONFIGS } from '../config/towerConfigs';
+import { generateRunSeed } from '../engine/rng';
+import type { UiAction } from '../engine/uiReducer';
+import { MAP_LAYOUTS } from '../maps/mapLayouts';
 import { clearMetaProgression } from '../metaProgression';
 import type { MetaUpgradeId } from '../metaProgression';
 import {
@@ -15,11 +16,16 @@ import {
   serializeCheckpoint,
 } from '../persistence';
 import type { SaveV1 } from '../persistence';
-import { syncRenderState } from '../renderStateUtils';
+import {
+  buildNextRoguePhaseRuntime,
+  removeRenderEffect,
+  syncRenderStateFromLayout,
+  syncRenderStateFromUi,
+} from '../runtimeSync';
 import type { RenderStateStoreState } from '../stores/renderStateStore';
 import type { RuntimeAction, RuntimeState } from '../stores/runtimeReducer';
 import type { buildEnemyTypeMap } from '../transforms';
-import { calculateTowerRefundValue, getTowerStats } from '../utils';
+import { getTowerStats } from '../utils';
 
 type PlaySfx = (id: string) => void;
 
@@ -83,7 +89,7 @@ export const useGameActions = ({
       const state = getRuntime();
       const tower = state.engine.towers.find((t) => t.id === id);
       if (tower) {
-        const stats = getTowerStats(tower.type as TowerType, tower.level, {
+        const stats = getTowerStats(tower.type, tower.level, {
           upgrades: state.ui.upgrades,
           metaUpgrades: state.ui.metaProgression.upgrades,
           activeSynergies: tower.activeSynergies,
@@ -109,16 +115,22 @@ export const useGameActions = ({
 
   const skipWave = useCallback(() => dispatch({ type: 'skipWave' }), [dispatch]);
 
+  const dispatchUiActionAndResetEngine = useCallback(
+    (action: UiAction) => {
+      dispatch({ type: 'uiAction', action });
+      dispatch({ type: 'resetEngine' });
+    },
+    [dispatch],
+  );
+
   const startGame = useCallback(() => {
     playSFX('click');
-    dispatch({ type: 'uiAction', action: { type: 'startGame' } });
-    dispatch({ type: 'resetEngine' });
-  }, [dispatch, playSFX]);
+    dispatchUiActionAndResetEngine({ type: 'startGame', seed: generateRunSeed() });
+  }, [dispatchUiActionAndResetEngine, playSFX]);
 
   const resetGame = useCallback(() => {
-    dispatch({ type: 'uiAction', action: { type: 'resetGame' } });
-    dispatch({ type: 'resetEngine' });
-  }, [dispatch]);
+    dispatchUiActionAndResetEngine({ type: 'resetGame' });
+  }, [dispatchUiActionAndResetEngine]);
 
   const applyCheckpointSave = useCallback(
     (save: SaveV1) => {
@@ -128,16 +140,7 @@ export const useGameActions = ({
 
       // Immediately sync render state so gridOccupancy is up-to-date for placement checks.
       // Without this, tower hover/placement would be broken until the first game tick.
-      const nextMapLayout =
-        next.ui.currentMapIndex < 0
-          ? (next.ui.customMapLayout ?? MAP_LAYOUTS[0])
-          : MAP_LAYOUTS[next.ui.currentMapIndex % MAP_LAYOUTS.length];
-      const nextPathWaypoints = generatePath(nextMapLayout);
-      syncRenderState(next.engine, renderStateRef.current, {
-        enemyTypeMap,
-        pathWaypoints: nextPathWaypoints,
-        tileSize: TILE_SIZE,
-      });
+      syncRenderStateFromUi(next.engine, next.ui, renderStateRef.current, enemyTypeMap);
     },
     [dispatch, enemyTypeMap, renderStateRef, getRuntime],
   );
@@ -164,9 +167,8 @@ export const useGameActions = ({
   }, [getRuntime]);
 
   const startNextSector = useCallback(() => {
-    dispatch({ type: 'uiAction', action: { type: 'startNextSector' } });
-    dispatch({ type: 'resetEngine' });
-  }, [dispatch]);
+    dispatchUiActionAndResetEngine({ type: 'startNextSector', seed: generateRunSeed() });
+  }, [dispatchUiActionAndResetEngine]);
 
   const purchaseUpgrade = useCallback(
     (type: UpgradeType, cost: number) => {
@@ -220,52 +222,41 @@ export const useGameActions = ({
   const startCustomMap = useCallback(
     (layout: number[][]) => {
       playSFX('click');
-      dispatch({ type: 'uiAction', action: { type: 'startCustomMap', layout } });
-      dispatch({ type: 'resetEngine' });
+      dispatchUiActionAndResetEngine({
+        type: 'startCustomMap',
+        layout,
+        seed: generateRunSeed(),
+      });
     },
-    [dispatch, playSFX],
+    [dispatchUiActionAndResetEngine, playSFX],
   );
 
   const removeEffect = useCallback(
     (id: string) => {
       dispatch({ type: 'removeEffect', effectId: id });
-      const renderState = renderStateRef.current;
-      renderState.effects = renderState.effects.filter((effect) => effect.id !== id);
+      removeRenderEffect(renderStateRef.current, id);
     },
     [dispatch, renderStateRef],
   );
 
   const startRogueliteRun = useCallback(
     (seed: string) => {
-      dispatch({ type: 'uiAction', action: { type: 'startRogueliteRun', seed } });
-      dispatch({ type: 'resetEngine' });
+      dispatchUiActionAndResetEngine({ type: 'startRogueliteRun', seed });
     },
-    [dispatch],
+    [dispatchUiActionAndResetEngine],
   );
 
   const nextRoguePhase = useCallback(
     (seed: string, layout?: number[][]) => {
-      const { engine, ui } = getRuntime();
-      const towers = engine.towers;
-      let refund = 0;
-      for (const t of towers) {
-        refund += calculateTowerRefundValue(t.type as TowerType, t.level);
-      }
-
-      const nextEngine = createInitialEngineState();
-      dispatch({
-        type: 'setRuntimeState',
-        engine: nextEngine,
-        ui: uiReducer(
-          { ...ui, money: ui.money + refund },
-          { type: 'nextRoguePhase', seed, layout: layout ?? null },
-        ),
-      });
-      syncRenderState(nextEngine, renderStateRef.current, {
+      const snapshot = getRuntime();
+      const next = buildNextRoguePhaseRuntime(snapshot, seed, layout);
+      dispatch({ type: 'setRuntimeState', engine: next.engine, ui: next.ui });
+      syncRenderStateFromLayout(
+        next.engine,
+        layout ?? MAP_LAYOUTS[0],
+        renderStateRef.current,
         enemyTypeMap,
-        pathWaypoints: generatePath(layout ?? MAP_LAYOUTS[0]),
-        tileSize: TILE_SIZE,
-      });
+      );
     },
     [dispatch, enemyTypeMap, getRuntime, renderStateRef],
   );

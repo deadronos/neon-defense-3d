@@ -10,10 +10,14 @@ vi.mock('../../game/audio/useAudio', () => ({
   }),
 }));
 
+import { DEFAULT_RUN_SEED, createSeededRng } from '../../game/engine/rng';
 import { applyEnginePatch, createInitialEngineState } from '../../game/engine/state';
+import { stepEngine } from '../../game/engine/step';
 import { createInitialUiState } from '../../game/engine/uiReducer';
-import { useGame } from '../../game/gameContexts';
+import { useBattleSelector, useGame } from '../../game/gameContexts';
 import { GameProvider } from '../../game/GameState';
+import { INITIAL_PATH } from '../../game/maps/initialPath';
+import { TILE_SIZE } from '../../game/maps/mapLayouts';
 import type { SaveV1 } from '../../game/persistence';
 import {
   CHECKPOINT_STORAGE_KEY_V1,
@@ -24,6 +28,64 @@ import {
   serializeCheckpoint,
 } from '../../game/persistence';
 import { TileType, TowerType, UpgradeType } from '../../types';
+
+const createSeededSave = (runSeed: string, waveToStart = 2): SaveV1 => ({
+  schemaVersion: 1,
+  timestamp: new Date().toISOString(),
+  ui: {
+    currentMapIndex: 0,
+    runSeed,
+    money: 100,
+    lives: 20,
+    totalEarned: 0,
+    totalSpent: 0,
+    researchPoints: 0,
+    upgrades: {},
+  },
+  checkpoint: {
+    waveToStart,
+    towers: [],
+  },
+});
+
+const runCheckpointSimulation = (save: SaveV1, ticks: number) => {
+  const runtime = buildRuntimeFromCheckpoint(save, createInitialUiState());
+  const rng = createSeededRng(runtime.ui.runSeed);
+  let state = runtime.engine;
+  for (let tick = 0; tick < ticks; tick += 1) {
+    state = stepEngine(
+      state,
+      INITIAL_PATH,
+      { deltaMs: 100, nowMs: tick * 100, rng },
+      { tileSize: TILE_SIZE },
+    ).state;
+  }
+  return { state, runSeed: runtime.ui.runSeed };
+};
+
+const useSeededHarness = () => {
+  const game = useGame();
+  const engine = useBattleSelector((state) => state.engine);
+  return { game, engine };
+};
+
+const runSeededStepHarness = (runSeed: string, ticks: number) => {
+  const { result, unmount } = renderHook(useSeededHarness, { wrapper: GameProvider });
+  const save = createSeededSave(runSeed);
+
+  act(() => {
+    result.current.game.applyCheckpointSave(save);
+  });
+  act(() => {
+    for (let tick = 0; tick < ticks; tick += 1) {
+      result.current.game.step(0.1, tick * 0.1);
+    }
+  });
+
+  const engine = result.current.engine;
+  unmount();
+  return engine;
+};
 
 describe('persistence (Tier-B checkpoint)', () => {
   beforeEach(() => {
@@ -458,5 +520,115 @@ describe('persistence (Tier-B checkpoint)', () => {
     const next = buildRuntimeFromCheckpoint(save, previousUi);
     expect(next.engine.towers).toHaveLength(1);
     expect(next.engine.towers[0].gridPosition).toEqual([999, -50]);
+  });
+
+  it('migrateSave defaults legacy run seeds and preserves explicit seeds', () => {
+    const baseUi = {
+      currentMapIndex: 0,
+      money: 100,
+      lives: 20,
+      totalEarned: 0,
+      totalSpent: 0,
+      researchPoints: 0,
+      upgrades: {},
+    };
+
+    const legacyClassic = migrateSave({
+      schemaVersion: 1,
+      timestamp: new Date().toISOString(),
+      ui: baseUi,
+      checkpoint: { waveToStart: 1, towers: [] },
+    });
+    expect(legacyClassic.ok).toBe(true);
+    expect(legacyClassic.save?.ui.runSeed).toBe(DEFAULT_RUN_SEED);
+
+    const legacyRogue = migrateSave({
+      schemaVersion: 1,
+      timestamp: new Date().toISOString(),
+      ui: {
+        ...baseUi,
+        currentMapIndex: -1,
+        gameMode: 'ROGUELITE',
+        roguePhase: 2,
+        customMapSeed: 'rogue-2',
+      },
+      checkpoint: { waveToStart: 1, towers: [] },
+    });
+    expect(legacyRogue.ok).toBe(true);
+    expect(legacyRogue.save?.ui.runSeed).toBe('rogue-2');
+
+    const explicit = migrateSave({
+      schemaVersion: 1,
+      timestamp: new Date().toISOString(),
+      ui: { ...baseUi, runSeed: 'persisted-seed' },
+      checkpoint: { waveToStart: 1, towers: [] },
+    });
+    expect(explicit.ok).toBe(true);
+    expect(explicit.save?.ui.runSeed).toBe('persisted-seed');
+
+    const invalid = migrateSave({
+      schemaVersion: 1,
+      timestamp: new Date().toISOString(),
+      ui: { ...baseUi, runSeed: 42 },
+      checkpoint: { waveToStart: 1, towers: [] },
+    });
+    expect(invalid.ok).toBe(true);
+    expect(invalid.save?.ui.runSeed).toBe(DEFAULT_RUN_SEED);
+    expect(invalid.warnings.join('\n')).toMatch(/runSeed/i);
+  });
+
+  it('round-trips runSeed through serialize, migration, and runtime rebuild', () => {
+    const ui = {
+      ...createInitialUiState(),
+      gameStatus: 'playing' as const,
+      wave: 2,
+      runSeed: 'round-trip-seed',
+    };
+    const save = serializeCheckpoint(ui, createInitialEngineState());
+    expect(save.ui.runSeed).toBe('round-trip-seed');
+
+    const migrated = migrateSave(JSON.parse(JSON.stringify(save)));
+    expect(migrated.ok).toBe(true);
+    expect(migrated.save?.ui.runSeed).toBe('round-trip-seed');
+
+    const loaded = buildRuntimeFromCheckpoint(migrated.save!, createInitialUiState());
+    expect(loaded.ui.runSeed).toBe('round-trip-seed');
+  });
+
+  it('continues a deterministic simulation identically after a checkpoint round trip', () => {
+    const ui = {
+      ...createInitialUiState(),
+      gameStatus: 'playing' as const,
+      wave: 2,
+      runSeed: 'alpha-seed',
+    };
+    const original = serializeCheckpoint(ui, createInitialEngineState());
+    const migrated = migrateSave(JSON.parse(JSON.stringify(original)));
+    expect(migrated.ok).toBe(true);
+    const loadedSave = migrated.save!;
+    expect(loadedSave.ui.runSeed).toBe('alpha-seed');
+
+    const first = runCheckpointSimulation(loadedSave, 150);
+    const second = runCheckpointSimulation(
+      migrateSave(JSON.parse(JSON.stringify(loadedSave))).save!,
+      150,
+    );
+    expect(first.runSeed).toBe('alpha-seed');
+    expect(first.state).toEqual(second.state);
+    expect(first.state.enemies.length).toBeGreaterThan(0);
+
+    const alternate = runCheckpointSimulation(
+      { ...loadedSave, ui: { ...loadedSave.ui, runSeed: 'gamma-seed' } },
+      150,
+    );
+    expect(alternate.state).not.toEqual(first.state);
+  });
+
+  it('uses the persisted run seed for deterministic stepping through useGameStep', () => {
+    const first = runSeededStepHarness('alpha-seed', 150);
+    const second = runSeededStepHarness('alpha-seed', 150);
+
+    expect(first.enemies.length).toBeGreaterThan(0);
+    expect(first).toEqual(second);
   });
 });

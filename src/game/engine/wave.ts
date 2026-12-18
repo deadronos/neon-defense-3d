@@ -1,4 +1,5 @@
-import { ENEMY_TYPES } from '../../constants';
+import { ENEMY_TYPES } from '../config/enemyConfigs';
+import { isSectorCompleteWave } from '../progression';
 
 import type { EngineEvent } from './events';
 import { allocateId, applyEnginePatch } from './state';
@@ -26,7 +27,14 @@ export interface StepWaveOptions {
 
 type EnemyTypeConfig = (typeof ENEMY_TYPES)[keyof typeof ENEMY_TYPES];
 
-const createWaveConfig = (wave: number) => {
+interface WaveConfig {
+  count: number;
+  bossCount: number;
+  intervalMs: number;
+  types: EnemyTypeConfig[];
+}
+
+const createWaveConfig = (wave: number): WaveConfig => {
   const count = 5 + Math.floor(wave * 1.5);
   const intervalMs = Math.max(
     MIN_SPAWN_INTERVAL_MS,
@@ -59,12 +67,12 @@ const chooseEnemyType = <T>(types: T[], rng: () => number): T => {
 const spawnEnemy = (
   state: EngineState,
   wave: number,
+  config: WaveConfig,
   rng: () => number,
   idCounters: EngineIdCounters,
   isBoss: boolean,
   phaseMultiplier: number,
 ): { enemy: EngineEnemy; idCounters: EngineIdCounters } => {
-  const config = createWaveConfig(wave);
   const typeConfig = isBoss ? ENEMY_TYPES.BOSS : chooseEnemyType(config.types, rng);
   const waveMultiplier = wave;
 
@@ -99,7 +107,6 @@ const spawnEnemy = (
 
 const startNextWave = (
   waveState: EngineWaveState,
-  _prepTimeMs: number,
 ): { wave: EngineWaveState; events: EngineEvent[] } => {
   const nextWave = waveState.wave + 1;
   const config = createWaveConfig(nextWave);
@@ -146,7 +153,7 @@ export const stepWave = (
   }
 
   const awaitingNextPhase =
-    options.roguePhase !== undefined && waveState.wave > 0 && waveState.wave % 10 === 0;
+    options.roguePhase !== undefined && isSectorCompleteWave(waveState.wave);
   if (waveState.phase === 'completed' && !awaitingNextPhase) {
     waveState = { ...waveState, phase: 'preparing', timerMs: prepTimeMs };
   }
@@ -154,7 +161,7 @@ export const stepWave = (
   if (waveState.phase === 'preparing') {
     const nextTimer = waveState.timerMs - context.deltaMs;
     if (nextTimer <= 0) {
-      const started = startNextWave(waveState, prepTimeMs);
+      const started = startNextWave(waveState);
       waveState = started.wave;
       events.immediate.push(...started.events);
     } else {
@@ -175,6 +182,7 @@ export const stepWave = (
       const spawnResult = spawnEnemy(
         state,
         waveState.wave,
+        config,
         context.rng,
         idCounters,
         isBoss,

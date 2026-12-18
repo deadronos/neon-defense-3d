@@ -2,7 +2,8 @@
 
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { MAP_HEIGHT, MAP_WIDTH, generatePath } from '../../../constants';
+import { MAP_HEIGHT, MAP_WIDTH } from '../../../game/maps/mapLayouts';
+import { generatePath } from '../../../game/maps/pathfinding';
 import { generateProceduralMap } from '../../../game/wfc/generateMap';
 import type { GenerateMapMessage, MapGeneratedMessage } from '../../../game/wfc/wfc.worker';
 import { WFCClient } from '../../../game/wfc/WFCClient';

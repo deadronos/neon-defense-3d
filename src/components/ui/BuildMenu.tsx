@@ -8,11 +8,11 @@ import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
-import { TOWER_CONFIGS } from '../../constants';
+import { TOWER_CONFIGS } from '../../game/config/towerConfigs';
 import type { MetaUpgradeLevels } from '../../game/metaProgression';
 import { getTowerStats } from '../../game/utils';
 import { TowerType } from '../../types';
-import type { UpgradeType } from '../../types';
+import type { UpgradeLevels } from '../../types';
 
 const towerIcons = {
   [TowerType.Basic]: Zap,
@@ -34,7 +34,7 @@ interface BuildMenuProps {
   selectedTower: TowerType | null;
   onSelectTower: (type: TowerType | null) => void;
   money: number;
-  upgrades: { [key in UpgradeType]?: number };
+  upgrades: UpgradeLevels;
   metaUpgrades?: MetaUpgradeLevels;
 }
 

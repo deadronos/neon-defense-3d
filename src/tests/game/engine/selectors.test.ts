@@ -6,10 +6,11 @@ import {
   selectEnemyWorldPosition,
   selectProjectileWorldPosition,
 } from '../../../game/engine/selectors';
+import type { EngineEnemy } from '../../../game/engine/types';
 
 describe('engine selectors', () => {
   it('selectEnemyWorldPosition falls back to [0,0] when pathIndex is out of range', () => {
-    const enemy = {
+    const enemy: EngineEnemy = {
       id: 'e1',
       type: 'Drone',
       pathIndex: 999,
@@ -22,7 +23,7 @@ describe('engine selectors', () => {
   });
 
   it('selectEnemyWorldPosition falls back to p1 when p2 is missing', () => {
-    const enemy = {
+    const enemy: EngineEnemy = {
       id: 'e1',
       type: 'Drone',
       pathIndex: 0,
@@ -61,7 +62,7 @@ describe('engine selectors', () => {
       color: '#fff',
     };
 
-    const target = {
+    const target: EngineEnemy = {
       id: 'e1',
       type: 'Drone',
       pathIndex: 0,

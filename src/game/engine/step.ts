@@ -1,10 +1,11 @@
+import type { UpgradeLevels } from '../../types';
 import type { MetaUpgradeLevels } from '../metaProgression';
 
 import { stepEnemies } from './enemy';
 import { mergeEvents } from './events';
 import { stepProjectiles } from './projectile';
 import type { SpatialGrid } from './spatial';
-import { applyEnginePatch } from './state';
+import { applyEnginePatch, mergePatch } from './state';
 import { stepTowers } from './tower';
 import type {
   EngineEvents,
@@ -51,7 +52,7 @@ export interface StepEngineOptions {
   prepTimeMs?: number;
   roguePhase?: number;
   tileSize?: number;
-  upgrades?: { [key: string]: number };
+  upgrades?: UpgradeLevels;
   metaUpgrades?: MetaUpgradeLevels;
 }
 
@@ -74,19 +75,15 @@ export const stepEngine = (
     roguePhase: options.roguePhase,
   });
   let workingState = applyEnginePatch(state, waveResult.patch);
-  const patch: EnginePatch = { ...waveResult.patch };
+  let patch: EnginePatch = mergePatch({}, waveResult.patch);
 
   const enemyResult = stepEnemies(workingState, pathWaypoints, context, { tileSize }, cache);
-  if (enemyResult.patch.enemies !== undefined) patch.enemies = enemyResult.patch.enemies;
   workingState = applyEnginePatch(workingState, enemyResult.patch);
+  patch = mergePatch(patch, enemyResult.patch);
 
   const towerResult = stepTowers(workingState, pathWaypoints, context, { tileSize }, cache);
-  patch.towers = towerResult.patch.towers ?? patch.towers;
-  patch.projectiles = towerResult.patch.projectiles ?? patch.projectiles;
-  if (towerResult.patch.idCounters) {
-    patch.idCounters = { ...patch.idCounters, ...towerResult.patch.idCounters };
-  }
   workingState = applyEnginePatch(workingState, towerResult.patch);
+  patch = mergePatch(patch, towerResult.patch);
 
   const projectileResult = stepProjectiles(
     workingState,
@@ -98,13 +95,8 @@ export const stepEngine = (
     },
     cache,
   );
-  if (projectileResult.patch.enemies !== undefined) patch.enemies = projectileResult.patch.enemies;
-  patch.projectiles = projectileResult.patch.projectiles ?? patch.projectiles;
-  patch.effects = projectileResult.patch.effects ?? patch.effects;
-  if (projectileResult.patch.idCounters) {
-    patch.idCounters = { ...patch.idCounters, ...projectileResult.patch.idCounters };
-  }
   workingState = applyEnginePatch(workingState, projectileResult.patch);
+  patch = mergePatch(patch, projectileResult.patch);
 
   const events: EngineEvents = {
     immediate: mergeEvents(
@@ -122,7 +114,9 @@ export const stepEngine = (
   };
 
   if (workingState.wave !== null) {
-    patch.wave = { ...workingState.wave, enemiesAlive: workingState.enemies.length };
+    patch = mergePatch(patch, {
+      wave: { ...workingState.wave, enemiesAlive: workingState.enemies.length },
+    });
   }
 
   return { patch, events, state: workingState };
