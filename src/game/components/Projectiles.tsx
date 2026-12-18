@@ -4,6 +4,7 @@ import type { ProjectileEntity } from '../../types';
 import { TowerType } from '../../types';
 import { lerp } from '../../utils/math';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
+import { createNeonMaterial } from '../render/neonMaterial';
 
 import { TEMP_COLOR } from './instancing/instancedUtils';
 import { useInstancedUpdater } from './instancing/useInstancedUpdater';
@@ -28,14 +29,16 @@ export const InstancedProjectiles: React.FC<InstancedProjectilesProps> = ({
 }) => {
   const reducedMotion = usePrefersReducedMotion();
   const [geometries] = useState(() => createProjectileGeometries());
+  const [material] = useState(() => createNeonMaterial({ rimStrength: 0.85, rimPower: 2.0 }));
 
   useEffect(
     () => () => {
       for (const geometry of Object.values(geometries)) {
         geometry.dispose();
       }
+      material.dispose();
     },
-    [geometries],
+    [geometries, material],
   );
 
   const attenuation = resolveEffectAttenuation(effectDensity, reducedMotion);
@@ -91,10 +94,9 @@ export const InstancedProjectiles: React.FC<InstancedProjectilesProps> = ({
           key={type}
           ref={setMeshRef(type)}
           args={[geometries[type], undefined, PROJECTILE_CAPACITY]}
+          material={material}
           frustumCulled={false}
-        >
-          <meshBasicMaterial vertexColors toneMapped={false} />
-        </instancedMesh>
+        />
       ))}
     </>
   );

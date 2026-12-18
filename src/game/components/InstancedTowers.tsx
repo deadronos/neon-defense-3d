@@ -1,5 +1,5 @@
 import type { ThreeEvent } from '@react-three/fiber';
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import * as THREE from 'three';
 
 import { TowerType } from '../../types';
@@ -9,10 +9,12 @@ import { TOWER_CONFIGS } from '../config/towerConfigs';
 import type { GameUiContextProps } from '../contextTypes';
 import { useGameUi, useRenderState } from '../gameContexts';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
+import { createGroundDiscMaterial, createNeonMaterial } from '../render/neonMaterial';
 import type { RenderState } from '../renderStateUtils';
 import { getTowerStats } from '../utils';
 
 import { createComplexTowerBase, createTurretGeometry } from './instancing/geometryUtils';
+import { resolveGroundDiscAttenuation, updateGroundDisc } from './instancing/groundDiscs';
 import { TEMP_COLOR, ZERO_MATRIX } from './instancing/instancedUtils';
 import { useInstancedUpdater } from './instancing/useInstancedUpdater';
 import {
@@ -22,9 +24,11 @@ import {
 } from './instancing/weaponSignatures';
 
 const TURRET_TYPES = Object.values(TowerType);
-const TOWER_MESH_KEYS = ['base', ...TURRET_TYPES, 'ring', 'range', 'muzzle'];
+const TOWER_MESH_KEYS = ['base', ...TURRET_TYPES, 'ring', 'range', 'muzzle', 'groundDisc'];
 const FIRE_PULSE_DECAY_RATE = 5.0;
 const TURRET_CENTER_Y = 0.8;
+const TOWER_GROUND_OFFSET_Y = 0.5;
+const GROUND_DISC_BASE_RADIUS = 1.25;
 
 const getCachedColor = (cache: Map<string, THREE.Color>, colorStr: string): THREE.Color => {
   let color = cache.get(colorStr);
@@ -197,11 +201,23 @@ export const InstancedTowers: React.FC<InstancedTowersProps> = ({ effectDensity 
   const { setSelectedEntityId, selectedEntityId, gameState } = useGameUi();
   const reducedMotion = usePrefersReducedMotion();
   const attenuation = resolveEffectAttenuation(effectDensity, reducedMotion);
+  const groundDiscAttenuation = useMemo(
+    () => resolveGroundDiscAttenuation(effectDensity, reducedMotion),
+    [effectDensity, reducedMotion],
+  );
   const pulseStrength = reducedMotion ? 0 : attenuation.sizeScale;
   const [geometry, setGeometry] = useState<{
     base: THREE.BufferGeometry;
     turrets: THREE.BufferGeometry[];
   } | null>(null);
+  const materials = useMemo(
+    () => ({
+      solid: createNeonMaterial(),
+      glow: createNeonMaterial({ depthWrite: false, rimStrength: 0.8 }),
+      groundDisc: createGroundDiscMaterial(),
+    }),
+    [],
+  );
 
   const colorCache = useRef<Map<string, THREE.Color>>(new Map());
   const lastFiredByIdRef = useRef<Map<string, number>>(new Map());
@@ -216,6 +232,15 @@ export const InstancedTowers: React.FC<InstancedTowersProps> = ({ effectDensity 
       for (const turret of turrets) turret.dispose();
     };
   }, []);
+
+  useEffect(
+    () => () => {
+      materials.solid.dispose();
+      materials.glow.dispose();
+      materials.groundDisc.dispose();
+    },
+    [materials],
+  );
 
   const { setMeshRef } = useInstancedUpdater<TowerEntity>((state) => state.towers, {
     count: 100,
@@ -292,6 +317,20 @@ export const InstancedTowers: React.FC<InstancedTowersProps> = ({ effectDensity 
         reducedMotion,
         attenuation,
       );
+
+      // Ground glow disc
+      updateGroundDisc(
+        i,
+        meshes.groundDisc,
+        dummy,
+        tower.position[0],
+        Math.max(0, tower.position[1] - TOWER_GROUND_OFFSET_Y),
+        tower.position[2],
+        GROUND_DISC_BASE_RADIUS + tower.level * 0.08,
+        colorObj,
+        reducedMotion ? 1 : 1 + firePulse * 0.22 * attenuation.sizeScale,
+        groundDiscAttenuation,
+      );
     },
   });
 
@@ -314,32 +353,30 @@ export const InstancedTowers: React.FC<InstancedTowersProps> = ({ effectDensity 
       <instancedMesh
         ref={setMeshRef('base')}
         args={[geometry.base, undefined, 100]}
+        material={materials.solid}
         onPointerDown={handlePointerDown}
         frustumCulled={false}
-      >
-        <meshBasicMaterial vertexColors toneMapped={false} />
-      </instancedMesh>
+      />
 
       {TURRET_TYPES.map((type, index) => (
         <instancedMesh
           key={type}
           ref={setMeshRef(type)}
           args={[geometry.turrets[index], undefined, 100]}
+          material={materials.solid}
           raycast={() => null}
           frustumCulled={false}
-        >
-          <meshBasicMaterial vertexColors toneMapped={false} />
-        </instancedMesh>
+        />
       ))}
 
       <instancedMesh
         ref={setMeshRef('ring')}
         args={[undefined, undefined, 100]}
+        material={materials.solid}
         raycast={() => null}
         frustumCulled={false}
       >
         <torusGeometry args={[0.6, 0.05, 8, 32]} />
-        <meshBasicMaterial vertexColors toneMapped={false} />
       </instancedMesh>
 
       <instancedMesh
@@ -355,11 +392,21 @@ export const InstancedTowers: React.FC<InstancedTowersProps> = ({ effectDensity 
       <instancedMesh
         ref={setMeshRef('muzzle')}
         args={[undefined, undefined, 100]}
+        material={materials.glow}
         raycast={() => null}
         frustumCulled={false}
       >
         <octahedronGeometry args={[0.5, 0]} />
-        <meshBasicMaterial vertexColors toneMapped={false} depthWrite={false} />
+      </instancedMesh>
+
+      <instancedMesh
+        ref={setMeshRef('groundDisc')}
+        args={[undefined, undefined, 100]}
+        material={materials.groundDisc}
+        raycast={() => null}
+        frustumCulled={false}
+      >
+        <circleGeometry args={[1, 24]} />
       </instancedMesh>
     </group>
   );

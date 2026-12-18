@@ -104,7 +104,10 @@ export const tileFragmentShader = `
     float scanWave = sin(vWorldPos.x * 0.35 + vWorldPos.z * 0.25 - animTime * 1.4) * 0.5 + 0.5;
     float ambientPulse = mix(0.95, 0.88 + 0.14 * scanWave, motionEnabled);
 
-    vec3 finalColor = uBaseColor * ambientPulse;
+    // Subtle vertical tile gradient + edge bounce keep terrain from reading flat without lights
+    float gradientShade = mix(0.88, 1.08, vUv.y);
+    float edgeBounce = (1.0 - smoothstep(0.0, 0.2, minEdge)) * 0.12;
+    vec3 finalColor = uBaseColor * ambientPulse * gradientShade + uBaseColor * edgeBounce;
 
     if (uTileKind < 0.5) {
       // Grass / buildable tile: subtle cybernetic circuit traces

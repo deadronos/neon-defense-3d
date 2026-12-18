@@ -5,7 +5,9 @@ import type { EnemyEntity } from '../../types';
 import { lerp } from '../../utils/math';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { interpolateHeading } from '../render/enemyFacing';
+import { createGroundDiscMaterial, createNeonMaterial } from '../render/neonMaterial';
 
+import { resolveGroundDiscAttenuation, updateGroundDisc } from './instancing/groundDiscs';
 import { TEMP_COLOR, ZERO_MATRIX } from './instancing/instancedUtils';
 import { useInstancedUpdater } from './instancing/useInstancedUpdater';
 
@@ -13,11 +15,12 @@ const FLASH_COLOR = new THREE.Color('#ffffff');
 const HIT_FLASH_DECAY_RATE = 6.0;
 const FIN_FORWARD_OFFSET = 0.95;
 const FIN_COLOR_INTENSITY = 3.4;
+const GROUND_DISC_RADIUS_FACTOR = 1.9;
 
 const BODY_TYPES = ['Drone', 'Scout', 'Heavy', 'Titan'] as const;
 const BAR_KEYS = ['barTrack', 'barHp', 'barShield'] as const;
 const BAR_COLORS = ['#10162a', '#78ff97', '#63cdff'] as const;
-const ENEMY_MESH_KEYS = [...BODY_TYPES, ...BAR_KEYS, 'shield', 'ring', 'fin'];
+const ENEMY_MESH_KEYS = [...BODY_TYPES, ...BAR_KEYS, 'shield', 'ring', 'fin', 'groundDisc'];
 const COMPACT_KEYS = [...BODY_TYPES, ...BAR_KEYS];
 
 const resolveEnemyBaseColor = (enemy: EnemyEntity): string => {
@@ -198,11 +201,51 @@ const updateEnemyShield = (
   }
 };
 
-export const InstancedEnemies: React.FC = () => {
-  const reducedMotion = usePrefersReducedMotion();
-  const finGeometry = useMemo(() => new THREE.ConeGeometry(0.32, 1.15, 4).rotateX(Math.PI / 2), []);
+export interface InstancedEnemiesProps {
+  /** Quality-driven effect density in the [0, 1] range (defaults to full density). */
+  effectDensity?: number;
+}
 
-  useEffect(() => () => finGeometry.dispose(), [finGeometry]);
+const useEnemyResources = (effectDensity: number, reducedMotion: boolean) => {
+  const finGeometry = useMemo(() => new THREE.ConeGeometry(0.32, 1.15, 4).rotateX(Math.PI / 2), []);
+  const materials = useMemo(
+    () => ({
+      body: createNeonMaterial(),
+      shield: createNeonMaterial({
+        transparent: true,
+        opacity: 0.3,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        rimStrength: 0.85,
+      }),
+      groundDisc: createGroundDiscMaterial(),
+    }),
+    [],
+  );
+  const groundDiscAttenuation = useMemo(
+    () => resolveGroundDiscAttenuation(effectDensity, reducedMotion),
+    [effectDensity, reducedMotion],
+  );
+
+  useEffect(
+    () => () => {
+      finGeometry.dispose();
+      materials.body.dispose();
+      materials.shield.dispose();
+      materials.groundDisc.dispose();
+    },
+    [finGeometry, materials],
+  );
+
+  return { finGeometry, materials, groundDiscAttenuation };
+};
+
+export const InstancedEnemies: React.FC<InstancedEnemiesProps> = ({ effectDensity = 1 }) => {
+  const reducedMotion = usePrefersReducedMotion();
+  const { finGeometry, materials, groundDiscAttenuation } = useEnemyResources(
+    effectDensity,
+    reducedMotion,
+  );
 
   const { setMeshRef } = useInstancedUpdater<EnemyEntity>((state) => state.enemies, {
     count: 1000,
@@ -285,6 +328,20 @@ export const InstancedEnemies: React.FC = () => {
         hitFlash,
         reducedMotion,
       );
+
+      // 4. Ground glow disc
+      updateGroundDisc(
+        i,
+        meshes.groundDisc,
+        dummy,
+        px,
+        py,
+        pz,
+        scale * GROUND_DISC_RADIUS_FACTOR,
+        resolveEnemyBaseColor(enemy),
+        reducedMotion ? 1 : 1 + hitFlash * 0.28,
+        groundDiscAttenuation,
+      );
     },
   });
 
@@ -295,10 +352,10 @@ export const InstancedEnemies: React.FC = () => {
           key={type}
           ref={setMeshRef(type)}
           args={[undefined, undefined, 1000]}
+          material={materials.body}
           frustumCulled={false}
         >
           <EnemyGeometry type={type} />
-          <meshBasicMaterial vertexColors toneMapped={false} />
         </instancedMesh>
       ))}
       {BAR_KEYS.map((key, index) => (
@@ -316,34 +373,36 @@ export const InstancedEnemies: React.FC = () => {
       <instancedMesh
         ref={setMeshRef('shield')}
         args={[undefined, undefined, 1000]}
+        material={materials.shield}
         frustumCulled={false}
       >
         <sphereGeometry args={[1, 16, 16]} />
-        <meshBasicMaterial
-          vertexColors
-          toneMapped={false}
-          transparent
-          opacity={0.3}
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-        />
       </instancedMesh>
 
       <instancedMesh
         ref={setMeshRef('fin')}
         args={[finGeometry, undefined, 1000]}
+        material={materials.body}
         frustumCulled={false}
-      >
-        <meshBasicMaterial vertexColors toneMapped={false} />
-      </instancedMesh>
+      />
 
       <instancedMesh
         ref={setMeshRef('ring')}
         args={[undefined, undefined, 1000]}
+        material={materials.body}
         frustumCulled={false}
       >
         <torusGeometry args={[0.7, 0.05, 8, 32]} />
-        <meshBasicMaterial vertexColors toneMapped={false} />
+      </instancedMesh>
+
+      <instancedMesh
+        ref={setMeshRef('groundDisc')}
+        args={[undefined, undefined, 1000]}
+        material={materials.groundDisc}
+        raycast={() => null}
+        frustumCulled={false}
+      >
+        <circleGeometry args={[1, 24]} />
       </instancedMesh>
     </group>
   );

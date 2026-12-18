@@ -1,11 +1,11 @@
 import { Canvas } from '@react-three/fiber';
 import React from 'react';
-import * as THREE from 'three';
 
 import { CanvasErrorBoundary } from '../components/CanvasErrorBoundary';
 
 import { DynamicResScaler } from './components/DynamicResScaler';
 import { SceneContent } from './components/Scene';
+import { RENDERER_TONE_MAPPING } from './render/toneMapping';
 
 export const GameCanvas = () => {
   return (
@@ -14,8 +14,8 @@ export const GameCanvas = () => {
         <Canvas
           camera={{ position: [0, 25, 20], fov: 45 }}
           gl={{
-            toneMapping: THREE.ReinhardToneMapping,
-            toneMappingExposure: 1.5,
+            toneMapping: RENDERER_TONE_MAPPING.toneMapping,
+            toneMappingExposure: RENDERER_TONE_MAPPING.toneMappingExposure,
             antialias: false,
           }}
         >

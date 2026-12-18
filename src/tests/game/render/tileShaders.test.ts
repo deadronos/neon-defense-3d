@@ -90,6 +90,18 @@ describe('tileShaders', () => {
     expect(gridFragmentShader).toContain('uHoverPos');
   });
 
+  it('adds subtle vertical gradient and edge-bounce shading while keeping reduced-motion freeze', () => {
+    expect(tileFragmentShader).toContain('gradientShade');
+    expect(tileFragmentShader).toContain('mix(0.88, 1.08, vUv.y)');
+    expect(tileFragmentShader).toContain('edgeBounce');
+    expect(tileFragmentShader).toContain('smoothstep(0.0, 0.2, minEdge)');
+    expect(tileFragmentShader).toContain(
+      'vec3 finalColor = uBaseColor * ambientPulse * gradientShade + uBaseColor * edgeBounce',
+    );
+    expect(tileFragmentShader).toContain('uReducedMotion');
+    expect(tileFragmentShader).toContain('float motionEnabled = 1.0 - step(0.5, uReducedMotion)');
+  });
+
   it('streams path energy from per-instance path progress instead of a world diagonal', () => {
     expect(tileVertexShader).toContain('attribute float aPathProgress');
     expect(tileVertexShader).toContain('varying float vPathProgress');
