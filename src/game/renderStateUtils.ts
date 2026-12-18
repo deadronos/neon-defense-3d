@@ -13,6 +13,7 @@ import { lerp } from '../utils/math';
 import { selectEnemyWorldPosition } from './engine/selectors';
 import type { EngineState, EngineVector2 } from './engine/types';
 import { resolveEnemyHeading } from './render/enemyFacing';
+import type { FeedbackCue } from './render/feedback';
 
 /**
  * Mutable container for the latest render-ready state.
@@ -40,6 +41,8 @@ export interface RenderState {
   projectilePositions: Map<string, Position3>;
   /** Render interpolation alpha (0-1). */
   renderAlpha: number;
+  /** Event-driven feedback cues awaiting the next rendered frame. */
+  pendingFeedback: FeedbackCue[];
 }
 
 export const createInitialRenderState = (): RenderState => ({
@@ -54,6 +57,7 @@ export const createInitialRenderState = (): RenderState => ({
   previousProjectilePositions: new Map(),
   projectilePositions: new Map(),
   renderAlpha: 0,
+  pendingFeedback: [],
 });
 
 /**

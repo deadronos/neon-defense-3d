@@ -138,14 +138,26 @@ describe('resolveEffectiveQualityProfile', () => {
     expect(profile.enableBloom).toBe(false);
     expect(profile.enableTrails).toBe(false);
     expect(profile.particleDensity).toBe(0.25);
+    expect(profile.feedbackIntensity).toBe(0.3);
   });
 
-  it('caps particle density when reduced motion is enabled', () => {
+  it('exposes feedback intensity per quality tier', () => {
+    expect(resolveEffectiveQualityProfile('high', 'high', false).feedbackIntensity).toBe(1);
+    expect(resolveEffectiveQualityProfile('medium', 'high', false).feedbackIntensity).toBe(0.65);
+    expect(resolveEffectiveQualityProfile('low', 'high', false).feedbackIntensity).toBe(0.3);
+  });
+
+  it('caps particle density and zeros feedback when reduced motion is enabled', () => {
     const highReduced = resolveEffectiveQualityProfile('high', 'high', true);
     expect(highReduced.tier).toBe('high');
     expect(highReduced.particleDensity).toBe(0.5);
+    expect(highReduced.feedbackIntensity).toBe(0);
+
+    const mediumReduced = resolveEffectiveQualityProfile('medium', 'high', true);
+    expect(mediumReduced.feedbackIntensity).toBe(0);
 
     const lowReduced = resolveEffectiveQualityProfile('low', 'high', true);
     expect(lowReduced.particleDensity).toBe(0.25);
+    expect(lowReduced.feedbackIntensity).toBe(0);
   });
 });

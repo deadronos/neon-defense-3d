@@ -6,6 +6,7 @@ export type EngineEvent =
   | { type: 'WaveStarted'; wave: number }
   | { type: 'WaveCompleted'; wave: number }
   | { type: 'EffectSpawned'; effectId: string }
-  | { type: 'ProjectileFired'; projectileId: string; towerId: string };
+  | { type: 'ProjectileFired'; projectileId: string; towerId: string }
+  | { type: 'BossSpawned'; enemyId: string; wave: number };
 
 export const mergeEvents = (...sets: EngineEvent[][]): EngineEvent[] => sets.flat();

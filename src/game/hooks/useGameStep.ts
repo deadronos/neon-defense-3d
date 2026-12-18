@@ -11,6 +11,7 @@ import { createInitialKillStreakState, updateKillStreak } from '../killStreak';
 import { TILE_SIZE } from '../maps/mapLayouts';
 import { getMetaBonuses } from '../metaProgression';
 import { calculateGreedMultiplier } from '../progression';
+import { collectFeedbackCues, enqueueFeedbackCues } from '../render/feedback';
 import { syncRenderState } from '../renderStateUtils';
 import type { RenderStateStoreState } from '../stores/renderStateStore';
 import type { RuntimeAction, RuntimeState } from '../stores/runtimeReducer';
@@ -114,6 +115,7 @@ export const useGameStep = ({
       // Process engine events for Audio and kill streaks
       if (result.events.immediate.length > 0 || result.events.deferred.length > 0) {
         const allEvents = [...result.events.immediate, ...result.events.deferred];
+        enqueueFeedbackCues(renderStateRef.current, collectFeedbackCues(allEvents));
         const { sfx, kills } = processTickEvents(
           result.state,
           allEvents,

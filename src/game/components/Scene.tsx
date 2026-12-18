@@ -1,5 +1,6 @@
 import { OrbitControls } from '@react-three/drei';
 import { EffectComposer, Bloom, Vignette, ChromaticAberration } from '@react-three/postprocessing';
+import type { BloomEffect, ChromaticAberrationEffect } from 'postprocessing';
 import React from 'react';
 import * as THREE from 'three';
 
@@ -13,6 +14,7 @@ import { StarField } from '../StarField';
 
 import { InstancedExplosions } from './Effects';
 import { InstancedEnemies } from './Enemies';
+import { FeedbackController } from './FeedbackController';
 import { GameLoopBridge } from './GameLoop';
 import { InstancedTowers } from './InstancedTowers';
 import { InstancedProjectiles } from './Projectiles';
@@ -31,6 +33,10 @@ export const SceneContent = () => {
     [adaptiveTier, graphicsQuality, reducedMotion],
   );
   const chromaticOffset = React.useMemo(() => new THREE.Vector2(0.002, 0.002), []);
+  const bloomRef = React.useRef<BloomEffect>(null);
+  const chromaticRef = React.useRef<ChromaticAberrationEffect>(null);
+  const bloomIntensity = qualityProfile.tier === 'high' ? 1.5 : 1.0;
+  const bloomRadius = qualityProfile.tier === 'high' ? 0.6 : 0.4;
 
   const offsetX = (-MAP_WIDTH * TILE_SIZE) / 2 + TILE_SIZE / 2;
   const offsetZ = (-MAP_HEIGHT * TILE_SIZE) / 2 + TILE_SIZE / 2;
@@ -54,6 +60,13 @@ export const SceneContent = () => {
           remove={removeEffect}
           particleDensity={qualityProfile.particleDensity}
         />
+        <FeedbackController
+          feedbackIntensity={qualityProfile.feedbackIntensity}
+          baseBloomIntensity={bloomIntensity}
+          baseChromaticOffset={chromaticOffset}
+          bloomRef={bloomRef}
+          chromaticRef={chromaticRef}
+        />
       </group>
 
       <OrbitControls
@@ -68,10 +81,11 @@ export const SceneContent = () => {
       {qualityProfile.enablePostProcessing ? (
         <EffectComposer enableNormalPass={false}>
           <Bloom
+            ref={bloomRef}
             luminanceThreshold={1}
             mipmapBlur
-            intensity={qualityProfile.tier === 'high' ? 1.5 : 1.0}
-            radius={qualityProfile.tier === 'high' ? 0.6 : 0.4}
+            intensity={bloomIntensity}
+            radius={bloomRadius}
           />
           {qualityProfile.tier === 'high' ? (
             <Vignette eskil={false} offset={0.1} darkness={1.1} />
@@ -80,6 +94,7 @@ export const SceneContent = () => {
           )}
           {qualityProfile.tier === 'high' && !reducedMotion ? (
             <ChromaticAberration
+              ref={chromaticRef}
               offset={chromaticOffset}
               radialModulation={false}
               modulationOffset={0}
