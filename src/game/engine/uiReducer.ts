@@ -1,7 +1,6 @@
 import { UpgradeType } from '../../types';
 import type { GraphicsQuality, TowerType, UpgradeLevels } from '../../types';
 import {
-  calculateRunShardReward,
   createInitialMetaProgression,
   getMetaBonuses,
   purchaseMetaUpgrade as applyPurchaseMetaUpgrade,
@@ -9,6 +8,16 @@ import {
   refundAllMetaUpgrades,
 } from '../metaProgression';
 import type { MetaProgressionState, MetaUpgradeId } from '../metaProgression';
+import {
+  calculateGameOverHighestWave,
+  calculateGameOverShards,
+  calculateResearchReward,
+  calculateRoguelitePhaseShards,
+  calculateSectorEndWave,
+  calculateSectorVictoryShards,
+  calculateStartingMoney,
+  isSectorCompleteWave,
+} from '../progression';
 import { getResearchCost, MAX_RESEARCH_LEVEL } from '../utils';
 
 import type { EngineEvent } from './events';
@@ -113,16 +122,16 @@ const handleLivesLost = (state: UiState, amount: number): UiState => {
       gameStatus: lives <= 0 ? 'gameover' : state.gameStatus,
     };
   }
-  const wavesCleared = Math.max(0, state.wave - 1);
-  const roguePhasesCleared = state.gameMode === 'ROGUELITE' ? Math.max(0, state.roguePhase - 1) : 0;
-  const shardsEarned = calculateRunShardReward({
-    wavesCleared,
-    isVictory: false,
+  const shardsEarned = calculateGameOverShards({
+    wave: state.wave,
     gameMode: state.gameMode,
-    roguePhasesCleared,
+    roguePhase: state.roguePhase,
   });
-  const highestWave =
-    state.gameMode === 'ROGUELITE' ? (state.roguePhase - 1) * 10 + wavesCleared : state.wave;
+  const highestWave = calculateGameOverHighestWave({
+    wave: state.wave,
+    gameMode: state.gameMode,
+    roguePhase: state.roguePhase,
+  });
   return {
     ...state,
     lives,
@@ -133,14 +142,9 @@ const handleLivesLost = (state: UiState, amount: number): UiState => {
 };
 
 const handleWaveCompleted = (state: UiState, wave: number): UiState => {
-  if (wave <= 0 || wave % 10 !== 0 || state.gameStatus !== 'playing') return state;
+  if (!isSectorCompleteWave(wave) || state.gameStatus !== 'playing') return state;
   if (state.gameMode === 'ROGUELITE') {
-    const shardsEarned = calculateRunShardReward({
-      wavesCleared: 10,
-      isVictory: false,
-      gameMode: 'ROGUELITE',
-      roguePhasesCleared: 1,
-    });
+    const shardsEarned = calculateRoguelitePhaseShards();
     return {
       ...state,
       roguePhaseCompleted: true,
@@ -148,18 +152,16 @@ const handleWaveCompleted = (state: UiState, wave: number): UiState => {
       metaProgression: recordMetaRunReward(
         state.metaProgression,
         shardsEarned,
-        state.roguePhase * 10,
+        calculateSectorEndWave(state.roguePhase),
         false,
       ),
     };
   }
-  const earnedRP =
-    3 + Math.min(5, Math.floor(state.totalDamageDealt / 5000 + state.totalCurrencyEarned / 2500));
-  const shardsEarned = calculateRunShardReward({
-    wavesCleared: 10,
-    isVictory: true,
-    gameMode: 'CLASSIC',
+  const earnedRP = calculateResearchReward({
+    totalDamageDealt: state.totalDamageDealt,
+    totalCurrencyEarned: state.totalCurrencyEarned,
   });
+  const shardsEarned = calculateSectorVictoryShards();
   return {
     ...state,
     gameStatus: 'victory',
@@ -199,9 +201,7 @@ const reduceEngineEvent = (state: UiState, event: EngineEvent): UiState => {
 
 const startingMoney = (state: UiState) => {
   const { startingCredits } = getMetaBonuses(state.metaProgression.upgrades);
-  return Math.floor(
-    (150 + startingCredits) * (1 + (state.upgrades[UpgradeType.GLOBAL_GREED] ?? 0) * 0.05),
-  );
+  return calculateStartingMoney(state.upgrades[UpgradeType.GLOBAL_GREED] ?? 0, startingCredits);
 };
 
 const startingLives = (state: UiState) =>

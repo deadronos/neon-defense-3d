@@ -1,0 +1,61 @@
+import { MAP_LAYOUTS, TILE_SIZE, generatePath } from '../constants';
+import type { EnemyConfig, EnemyTypeName } from '../types';
+
+import { createInitialEngineState } from './engine/state';
+import type { EngineState } from './engine/types';
+import { uiReducer } from './engine/uiReducer';
+import type { UiState } from './engine/uiReducer';
+import { syncRenderState } from './renderStateUtils';
+import type { RenderState } from './renderStateUtils';
+import { calculateTowerRefundValue } from './utils';
+
+type MapViewState = Pick<UiState, 'currentMapIndex' | 'customMapLayout'>;
+
+export const resolveMapLayout = (ui: MapViewState): number[][] =>
+  ui.currentMapIndex < 0
+    ? (ui.customMapLayout ?? MAP_LAYOUTS[0])
+    : MAP_LAYOUTS[ui.currentMapIndex % MAP_LAYOUTS.length];
+
+export const syncRenderStateFromLayout = (
+  engine: EngineState,
+  mapLayout: number[][],
+  renderState: RenderState,
+  enemyTypeMap: Map<EnemyTypeName, EnemyConfig>,
+): void => {
+  syncRenderState(engine, renderState, {
+    enemyTypeMap,
+    pathWaypoints: generatePath(mapLayout),
+    tileSize: TILE_SIZE,
+  });
+};
+
+export const syncRenderStateFromUi = (
+  engine: EngineState,
+  ui: MapViewState,
+  renderState: RenderState,
+  enemyTypeMap: Map<EnemyTypeName, EnemyConfig>,
+): void => {
+  syncRenderStateFromLayout(engine, resolveMapLayout(ui), renderState, enemyTypeMap);
+};
+
+export const removeRenderEffect = (renderState: RenderState, effectId: string): void => {
+  renderState.effects = renderState.effects.filter((effect) => effect.id !== effectId);
+};
+
+export const buildNextRoguePhaseRuntime = (
+  snapshot: { engine: EngineState; ui: UiState },
+  seed: string,
+  layout?: number[][],
+): { engine: EngineState; ui: UiState } => {
+  let refund = 0;
+  for (const tower of snapshot.engine.towers) {
+    refund += calculateTowerRefundValue(tower.type, tower.level);
+  }
+  return {
+    engine: createInitialEngineState(),
+    ui: uiReducer(
+      { ...snapshot.ui, money: snapshot.ui.money + refund },
+      { type: 'nextRoguePhase', seed, layout: layout ?? null },
+    ),
+  };
+};

@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 
-import { MAP_LAYOUTS, generatePath, getMapGrid } from '../../constants';
+import { getMapGrid, generatePath } from '../../constants';
 import type { EngineEnemy, EngineVector2 } from '../engine/types';
+import { resolveMapLayout } from '../runtimeSync';
 import type { RuntimeState } from '../stores/runtimeReducer';
 import {
   buildEnemyTypeMap,
@@ -15,10 +16,7 @@ import {
 export const useGameMap = (ui: RuntimeState['ui']) => {
   const enemyTypeMap = useMemo(buildEnemyTypeMap, []);
 
-  const mapLayout =
-    ui.currentMapIndex >= 0
-      ? MAP_LAYOUTS[ui.currentMapIndex % MAP_LAYOUTS.length]
-      : (ui.customMapLayout ?? MAP_LAYOUTS[0]);
+  const mapLayout = resolveMapLayout(ui);
 
   const mapGrid = useMemo(() => getMapGrid(mapLayout), [mapLayout]);
   const pathWaypoints = useMemo(() => generatePath(mapLayout), [mapLayout]);

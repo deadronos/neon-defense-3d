@@ -1,4 +1,5 @@
 import { ENEMY_TYPES } from '../../constants';
+import { isSectorCompleteWave } from '../progression';
 
 import type { EngineEvent } from './events';
 import { allocateId, applyEnginePatch } from './state';
@@ -152,7 +153,7 @@ export const stepWave = (
   }
 
   const awaitingNextPhase =
-    options.roguePhase !== undefined && waveState.wave > 0 && waveState.wave % 10 === 0;
+    options.roguePhase !== undefined && isSectorCompleteWave(waveState.wave);
   if (waveState.phase === 'completed' && !awaitingNextPhase) {
     waveState = { ...waveState, phase: 'preparing', timerMs: prepTimeMs };
   }
