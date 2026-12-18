@@ -34,7 +34,7 @@ function runCombat(speed: number) {
 
   const shotTimes = new Set<number>();
   act(() => {
-    for (let i = 1; i <= 480 / speed; i += 1) {
+    for (let i = 1; i <= 720 / speed; i += 1) {
       frame({ clock: { elapsedTime: i / 60 } }, 1 / 60);
       const lastFired = result.current.renderState.current.towers[0]?.lastFired;
       if (lastFired) shotTimes.add(lastFired);

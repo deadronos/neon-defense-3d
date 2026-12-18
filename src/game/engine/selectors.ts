@@ -1,3 +1,4 @@
+import { ProjectileBehavior } from '../../types';
 import { lerp } from '../../utils/math';
 
 import type {
@@ -36,7 +37,21 @@ export const selectProjectileWorldPosition = (
   pathWaypoints: readonly EngineVector2[],
   tileSize: number,
 ): EngineVector3 => {
-  if (!target) return projectile.origin;
+  if (projectile.behavior === ProjectileBehavior.Ballistic && projectile.impactPosition) {
+    return [
+      lerp(projectile.origin[0], projectile.impactPosition[0], projectile.progress),
+      lerp(projectile.origin[1], projectile.impactPosition[1], projectile.progress),
+      lerp(projectile.origin[2], projectile.impactPosition[2], projectile.progress),
+    ];
+  }
+  if (!target) {
+    if (!projectile.lastTargetPosition) return projectile.origin;
+    return [
+      lerp(projectile.origin[0], projectile.lastTargetPosition[0], projectile.progress),
+      lerp(projectile.origin[1], projectile.lastTargetPosition[1], projectile.progress),
+      lerp(projectile.origin[2], projectile.lastTargetPosition[2], projectile.progress),
+    ];
+  }
   const targetPos = selectEnemyWorldPosition(target, pathWaypoints, tileSize);
   const x = lerp(projectile.origin[0], targetPos[0], projectile.progress);
   const y = lerp(projectile.origin[1], targetPos[1], projectile.progress);

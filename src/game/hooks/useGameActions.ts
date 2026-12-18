@@ -265,6 +265,14 @@ export const useGameActions = ({
     dispatch({ type: 'uiAction', action: { type: 'setAnnouncement', announcement: null } });
   }, [dispatch]);
 
+  const clearBreachAlert = useCallback(() => {
+    dispatch({ type: 'uiAction', action: { type: 'clearBreachAlert' } });
+  }, [dispatch]);
+
+  const clearWaveIncomeBanner = useCallback(() => {
+    dispatch({ type: 'uiAction', action: { type: 'clearWaveIncomeBanner' } });
+  }, [dispatch]);
+
   return {
     isValidPlacement,
     placeTower,
@@ -287,6 +295,8 @@ export const useGameActions = ({
     setSelectedEntityId,
     removeEffect,
     clearAnnouncement,
+    clearBreachAlert,
+    clearWaveIncomeBanner,
     startRogueliteRun,
     nextRoguePhase,
     setCustomMapLayout,

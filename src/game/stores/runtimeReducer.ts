@@ -38,7 +38,9 @@ const setTowerTargetingMode = (
   const tower = state.engine.towers.find((item) => item.id === id);
   if (!tower || (tower.targetingMode ?? 'first') === mode) return state;
   const towers = state.engine.towers.map((item) =>
-    item === tower ? { ...item, targetingMode: mode, targetId: undefined } : item,
+    item === tower
+      ? { ...item, targetingMode: mode, targetId: undefined, lastTargetingMode: mode }
+      : item,
   );
   return { ...state, engine: applyEnginePatch(state.engine, { towers }) };
 };
@@ -67,6 +69,7 @@ export const runtimeReducer = (state: RuntimeState, action: RuntimeAction): Runt
         level: 1,
         gridPosition: [action.x, action.z] as Vector2,
         lastFired: 0,
+        cooldownRemainingMs: 0,
       };
 
       const newTowers = [...state.engine.towers, nextTower];

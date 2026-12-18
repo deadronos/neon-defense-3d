@@ -1,3 +1,4 @@
+import type { WaveArchetypeId, WavePreview } from './game/engine/waveDirector';
 import type { MetaProgressionState } from './game/metaProgression';
 
 /**
@@ -52,6 +53,8 @@ export interface GameState {
 
   customMapSeed: string | null;
   customMapLayout: number[][] | null;
+  /** Seed for the deterministic run-scoped engine RNG. */
+  runSeed?: string;
 
   // Campaign & Tech Tree
   researchPoints: number;
@@ -74,6 +77,35 @@ export interface GameState {
     subtext?: string;
     id: number;
   } | null;
+  /** Latest base breach alert payload (null when hidden). */
+  breachAlert?: BreachAlert | null;
+  /** Kill bounty income accumulated during the currently active wave. */
+  currentWaveKillIncome?: number;
+  /** Income breakdown for the most recently completed wave. */
+  lastWaveIncome?: WaveIncomeBreakdown | null;
+  /** Latest wave-clear income summary banner payload (null when hidden). */
+  waveIncomeBanner?: WaveIncomeBanner | null;
+}
+
+export interface WaveIncomeBreakdown {
+  wave: number;
+  killIncome: number;
+  clearBonus: number;
+  noLeakBonus: number;
+  interestBonus: number;
+  totalIncome: number;
+}
+
+export interface WaveIncomeBanner extends WaveIncomeBreakdown {
+  id: number;
+}
+
+export interface BreachAlert {
+  id: number;
+  livesLost: number;
+  enemyTypes: EnemyTypeName[];
+  label: string;
+  sublabel?: string;
 }
 
 export const UpgradeType = {
@@ -119,6 +151,14 @@ export interface EnemyConfig {
   scale?: number;
   /** Optional list of special abilities (e.g., 'dash'). */
   abilities?: string[] | undefined;
+  /** Lives lost if this enemy reaches the base. */
+  leakCost?: number;
+  /** Fractional HP damage mitigation (0..1) applied after shields break. */
+  armor?: number;
+  /** Out-of-combat delay in seconds before shield regeneration starts. */
+  shieldRegenDelaySec?: number;
+  /** Shield points regenerated per second once regen delay has elapsed. */
+  shieldRegenRatePerSec?: number;
 }
 
 /**
@@ -156,6 +196,20 @@ export interface EnemyEntity {
 }
 
 /**
+ * Closed union of projectile flight and hit resolution behaviors.
+ */
+export const ProjectileBehavior = {
+  /** Tracks the live target position until impact. */
+  Homing: 'homing',
+  /** Aims at a fixed predictive impact position without mid-flight tracking. */
+  Ballistic: 'ballistic',
+  /** Resolves impact immediately on the locked target without flight delay. */
+  Hitscan: 'hitscan',
+} as const;
+
+export type ProjectileBehavior = (typeof ProjectileBehavior)[keyof typeof ProjectileBehavior];
+
+/**
  * Represents an active projectile entity.
  */
 export interface ProjectileEntity {
@@ -179,6 +233,10 @@ export interface ProjectileEntity {
   color: string;
   /** Tower type that fired the projectile; renderer falls back to Basic when absent. */
   weaponType?: TowerType;
+  /** Flight/resolution behavior of the projectile. */
+  behavior?: ProjectileBehavior;
+  /** Fixed world impact position for ballistic projectiles. */
+  impactPosition?: Position3;
 }
 
 /**
@@ -210,6 +268,14 @@ export interface TowerConfig {
   cooldown: number;
   color: string;
   description: string;
+  /** Projectile flight speed in world units per second. */
+  projectileSpeed: number;
+  /** Flight and impact resolution behavior. */
+  projectileBehavior: ProjectileBehavior;
+  /** Minimum damage multiplier at the outer edge of splashRadius (0..1). */
+  splashFalloffMin?: number;
+  /** Direct hit tolerance radius in XZ world units for non-splash ballistic shots. */
+  hitRadius?: number;
   freezeDuration?: number;
   splashRadius?: number;
 }
@@ -314,6 +380,9 @@ export interface WaveState {
   enemiesRemainingToSpawn: number;
   /** Seconds remaining in current phase (if applicable). */
   timer: number;
+  archetypeId?: WaveArchetypeId;
+  archetypeName?: string;
+  nextWavePreview?: WavePreview;
 }
 
 export const SynergyType = {

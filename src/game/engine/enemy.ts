@@ -1,5 +1,7 @@
+import { getEnemyTypeConfig } from '../config/enemyConfigs';
+
 import { getOrCreateNextEnemies } from './cacheUtils';
-import type { EngineEvent } from './events';
+import type { EnemyBreach, EngineEvent } from './events';
 import type { EngineCache } from './step';
 import type {
   EngineEnemy,
@@ -18,13 +20,44 @@ export interface StepEnemiesOptions {
 const DEFAULT_TILE_SIZE = 2;
 
 /** Speed multiplier when an enemy is frozen (50% speed). */
-const FROZEN_SPEED_MULTIPLIER = 0.5;
+export const FROZEN_SPEED_MULTIPLIER = 0.5;
 /** Speed multiplier during dash ability (3x normal speed). */
-const DASH_SPEED_MULTIPLIER = 3;
+export const DASH_SPEED_MULTIPLIER = 3;
 /** Duration of the dash ability in seconds. */
 const DASH_DURATION_SECONDS = 0.5;
 /** Cooldown between enemy dash abilities in seconds. */
 const DASH_COOLDOWN_SECONDS = 4;
+
+const resolveLeakCost = (enemy: EngineEnemy): number => {
+  const raw = enemy.leakCost ?? getEnemyTypeConfig(enemy.type)?.leakCost ?? 1;
+  return Number.isFinite(raw) && raw > 0 ? Math.max(1, Math.round(raw)) : 1;
+};
+
+const applyShieldRegeneration = (
+  enemy: EngineEnemy,
+  deltaSeconds: number,
+): { shield: number | undefined; timeSinceLastHit: number | undefined } => {
+  const maxShield = enemy.maxShield ?? enemy.shield ?? 0;
+  const currentShield = enemy.shield ?? 0;
+  if (maxShield <= 0 || currentShield >= maxShield) {
+    return { shield: enemy.shield, timeSinceLastHit: enemy.timeSinceLastHit };
+  }
+
+  const typeConfig = getEnemyTypeConfig(enemy.type);
+  const rate = enemy.shieldRegenRatePerSec ?? typeConfig?.shieldRegenRatePerSec ?? 0;
+  if (rate <= 0) {
+    return { shield: enemy.shield, timeSinceLastHit: enemy.timeSinceLastHit };
+  }
+
+  const delay = enemy.shieldRegenDelaySec ?? typeConfig?.shieldRegenDelaySec ?? 0;
+  const prevSinceHit = enemy.timeSinceLastHit ?? 0;
+  const nextSinceHit = prevSinceHit + deltaSeconds;
+  const regenWindow = Math.min(deltaSeconds, Math.max(0, nextSinceHit - delay));
+  const nextShield =
+    regenWindow > 0 ? Math.min(maxShield, currentShield + rate * regenWindow) : currentShield;
+
+  return { shield: nextShield, timeSinceLastHit: nextSinceHit };
+};
 
 const getOrUpdateSegmentLengths = (
   cache: EngineCache,
@@ -62,9 +95,10 @@ const applyEnemyStatusAndAbility = (
   abilityCooldown?: number;
 } => {
   let speed = enemy.speed ?? 0;
+  const isFrozen = (enemy.frozen ?? 0) > 0;
 
   let frozen = enemy.frozen ?? 0;
-  if (frozen > 0) {
+  if (isFrozen) {
     speed *= FROZEN_SPEED_MULTIPLIER;
     frozen = Math.max(0, frozen - deltaSeconds);
   }
@@ -75,6 +109,17 @@ const applyEnemyStatusAndAbility = (
 
   const abilityActiveTimer = enemy.abilityActiveTimer ?? 0;
   const abilityCooldown = enemy.abilityCooldown ?? 0;
+
+  // Freeze suppresses active dash and pauses dash cooldown progression.
+  if (isFrozen) {
+    return {
+      speed,
+      frozen,
+      hasDashAbility: true,
+      abilityActiveTimer: 0,
+      abilityCooldown,
+    };
+  }
 
   if (abilityActiveTimer > 0) {
     return {
@@ -180,6 +225,7 @@ export const stepEnemies = (
     : undefined;
 
   let livesLost = 0;
+  let breaches: EnemyBreach[] | undefined;
 
   for (const enemy of state.enemies) {
     const status = applyEnemyStatusAndAbility(enemy, deltaSeconds);
@@ -193,9 +239,14 @@ export const stepEnemies = (
     });
 
     if (movement.leaked) {
-      livesLost += 1;
+      const leakCost = resolveLeakCost(enemy);
+      livesLost += leakCost;
+      breaches ??= [];
+      breaches.push({ enemyId: enemy.id, enemyType: enemy.type, leakCost });
       continue;
     }
+
+    const regen = applyShieldRegeneration(enemy, deltaSeconds);
 
     nextEnemies.push({
       ...enemy,
@@ -204,6 +255,8 @@ export const stepEnemies = (
       frozen: status.frozen,
       abilityActiveTimer: status.hasDashAbility ? status.abilityActiveTimer : undefined,
       abilityCooldown: status.hasDashAbility ? status.abilityCooldown : undefined,
+      ...(regen.shield !== undefined && { shield: regen.shield }),
+      ...(regen.timeSinceLastHit !== undefined && { timeSinceLastHit: regen.timeSinceLastHit }),
     });
   }
 
@@ -212,6 +265,7 @@ export const stepEnemies = (
       type: 'LivesLost',
       amount: livesLost,
       source: 'enemy-leak',
+      breaches,
     };
     events.immediate.push(lifeLossEvent);
   }

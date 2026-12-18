@@ -2,6 +2,7 @@ import type {
   ActiveSynergy,
   EffectKind,
   EnemyTypeName,
+  ProjectileBehavior,
   TargetingMode,
   TowerType,
   UpgradeLevels,
@@ -9,6 +10,7 @@ import type {
 import type { MetaUpgradeLevels } from '../metaProgression';
 
 import type { EngineEvent } from './events';
+import type { WaveArchetypeId, WavePreview, WaveSpawnEntry } from './waveDirector';
 
 export type EngineVector2 = readonly [number, number];
 export type EngineVector3 = readonly [number, number, number];
@@ -30,6 +32,11 @@ export interface EngineEnemy {
   abilityCooldown?: number;
   abilityActiveTimer?: number;
   frozen?: number;
+  leakCost?: number;
+  armor?: number;
+  shieldRegenDelaySec?: number;
+  shieldRegenRatePerSec?: number;
+  timeSinceLastHit?: number;
 }
 
 export interface EngineTower {
@@ -37,9 +44,14 @@ export interface EngineTower {
   type: TowerType;
   level: number;
   gridPosition: EngineVector2;
+  /** Timestamp of the most recent shot (ms), kept for muzzle/recoil visuals and compatibility. */
   lastFired: number;
+  /** Fixed-step cooldown timer remaining until the tower can fire again (ms). Undefined/<=0 means ready. */
+  cooldownRemainingMs?: number;
   targetId?: string;
   targetingMode?: TargetingMode;
+  /** Last targeting mode evaluated for sticky targeting; mode changes invalidate `targetId`. */
+  lastTargetingMode?: TargetingMode;
   activeSynergies?: ActiveSynergy[];
 }
 
@@ -52,6 +64,10 @@ export interface EngineProjectile {
   damage: number;
   color: string;
   weaponType?: TowerType;
+  behavior?: ProjectileBehavior;
+  impactPosition?: EngineVector3;
+  hitRadius?: number;
+  splashFalloffMin?: number;
   freezeDuration?: number;
   splashRadius?: number;
   lastTargetPosition?: EngineVector3;
@@ -74,6 +90,15 @@ export interface EngineWaveState {
   enemiesAlive: number;
   timerMs: number;
   spawnIntervalMs: number;
+  archetypeId?: WaveArchetypeId;
+  archetypeName?: string;
+  spawnQueue?: readonly WaveSpawnEntry[];
+  spawnCursor?: number;
+  nextWaveSeed?: string | number;
+  nextWaveRoguePhase?: number;
+  nextWavePreview?: WavePreview;
+  /** Number of enemy leaks recorded during the current wave. */
+  leaksThisWave?: number;
 }
 
 export interface EngineIdCounters {
@@ -119,6 +144,15 @@ export interface EngineTickContext {
 export interface EngineTickResult {
   patch: EnginePatch;
   events: EngineEvents;
+}
+
+export interface EngineImpactAccumulator {
+  shield: number;
+  hp: number;
+  armor: number;
+  shieldDamage: number;
+  hpDamage: number;
+  totalDamage: number;
 }
 
 export type EngineAction =

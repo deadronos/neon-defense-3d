@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import type { PropsWithChildren } from 'react';
 import { expect, it, vi } from 'vitest';
 
+import { calculateWaveClearBonus } from '../../game/engine/economy';
 import { createInitialEngineState } from '../../game/engine/state';
 import { createInitialUiState } from '../../game/engine/uiReducer';
 import { useGame } from '../../game/gameContexts';
@@ -55,10 +56,16 @@ it('restores Roguelite Wave 10 and advances to Phase 2 with a new map and refund
 
     await waitFor(() => expect(result.current.gameState.roguePhase).toBe(2));
     expect(generate).toHaveBeenCalledWith('run-2', MAP_WIDTH, MAP_HEIGHT);
+    const expectedWave10Bonus = calculateWaveClearBonus({
+      wave: 10,
+      roguePhase: 1,
+      leaksThisWave: 1,
+      currentMoney: 150,
+    }).totalBonus;
     expect(result.current.gameState).toMatchObject({
       gameStatus: 'playing',
       wave: 1,
-      money: 185,
+      money: 150 + expectedWave10Bonus + 35,
       customMapLayout: nextMap,
       customMapSeed: 'run-2',
       totalDamageDealt: 0,

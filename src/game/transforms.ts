@@ -31,6 +31,10 @@ export const buildEnemyTypeMap = (): Map<EnemyTypeName, EnemyConfig> => {
       color: config.color,
       scale: config.scale,
       abilities: config.abilities,
+      leakCost: config.leakCost,
+      armor: config.armor,
+      shieldRegenDelaySec: config.shieldRegenDelaySec,
+      shieldRegenRatePerSec: config.shieldRegenRatePerSec,
     });
   }
   return map;
@@ -48,6 +52,9 @@ export const toWaveState = (engineWave: EngineState['wave']): WaveState | null =
     enemiesAlive: engineWave.enemiesAlive,
     enemiesRemainingToSpawn: engineWave.enemiesRemainingToSpawn,
     timer: engineWave.timerMs / 1000,
+    archetypeId: engineWave.archetypeId,
+    archetypeName: engineWave.archetypeName,
+    nextWavePreview: engineWave.nextWavePreview,
   };
 };
 
@@ -69,6 +76,10 @@ export const toEnemyEntity = (
     color: enemy.color ?? baseConfig?.color ?? '#ffffff',
     scale: enemy.scale ?? baseConfig?.scale,
     abilities: baseConfig?.abilities,
+    leakCost: enemy.leakCost ?? baseConfig?.leakCost,
+    armor: enemy.armor ?? baseConfig?.armor,
+    shieldRegenDelaySec: enemy.shieldRegenDelaySec ?? baseConfig?.shieldRegenDelaySec,
+    shieldRegenRatePerSec: enemy.shieldRegenRatePerSec ?? baseConfig?.shieldRegenRatePerSec,
   };
 
   const pos = selectEnemyWorldPosition(enemy, pathWaypoints, TILE_SIZE);
@@ -105,12 +116,15 @@ export const toProjectileEntity = (
     id: projectile.id,
     startPos: projectile.origin,
     position: pos,
+    lastTargetPosition: projectile.lastTargetPosition,
     targetId: projectile.targetId,
     speed: projectile.speed,
     progress: projectile.progress,
     damage: projectile.damage,
     color: projectile.color,
     weaponType: projectile.weaponType,
+    behavior: projectile.behavior,
+    impactPosition: projectile.impactPosition,
   };
 };
 

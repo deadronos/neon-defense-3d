@@ -1,5 +1,12 @@
-import { UpgradeType } from '../../types';
-import type { GraphicsQuality, TowerType, UpgradeLevels } from '../../types';
+import { EnemyTypeName, UpgradeType } from '../../types';
+import type {
+  BreachAlert,
+  GraphicsQuality,
+  TowerType,
+  UpgradeLevels,
+  WaveIncomeBanner,
+  WaveIncomeBreakdown,
+} from '../../types';
 import {
   createInitialMetaProgression,
   getMetaBonuses,
@@ -20,7 +27,7 @@ import {
 } from '../progression';
 import { getResearchCost, MAX_RESEARCH_LEVEL } from '../utils';
 
-import type { EngineEvent } from './events';
+import type { EnemyBreach, EngineEvent, WaveBonusBreakdown } from './events';
 import { DEFAULT_RUN_SEED } from './rng';
 
 export const MAX_LIVES = 20;
@@ -54,6 +61,10 @@ export interface UiState {
     subtext?: string;
     id: number;
   } | null;
+  breachAlert: BreachAlert | null;
+  currentWaveKillIncome: number;
+  lastWaveIncome: WaveIncomeBreakdown | null;
+  waveIncomeBanner: WaveIncomeBanner | null;
   // Procedural
   gameMode: 'CLASSIC' | 'ROGUELITE';
   roguePhase: number;
@@ -80,6 +91,8 @@ export type UiAction =
   | { type: 'setSelectedEntity'; id: string | null }
   | { type: 'applyEngineEvents'; events: EngineEvent[] }
   | { type: 'setAnnouncement'; announcement: UiState['announcement'] }
+  | { type: 'clearBreachAlert' }
+  | { type: 'clearWaveIncomeBanner' }
   | { type: 'setGameMode'; mode: 'CLASSIC' | 'ROGUELITE' }
   | { type: 'startRogueliteRun'; seed: string }
   | { type: 'nextRoguePhase'; seed: string; layout: number[][] | null }
@@ -105,6 +118,10 @@ export const createInitialUiState = (): UiState => ({
   lastRunShardsAwarded: 0,
   sessionNonce: 0,
   announcement: null,
+  breachAlert: null,
+  currentWaveKillIncome: 0,
+  lastWaveIncome: null,
+  waveIncomeBanner: null,
   gameMode: 'CLASSIC',
   roguePhase: 1,
   roguePhaseCompleted: false,
@@ -113,12 +130,80 @@ export const createInitialUiState = (): UiState => ({
   runSeed: DEFAULT_RUN_SEED,
 });
 
-const handleLivesLost = (state: UiState, amount: number): UiState => {
+const formatLivesLabel = (amount: number): string => (amount === 1 ? '1 LIFE' : `${amount} LIVES`);
+
+const formatBreachSummary = (breaches: EnemyBreach[]): string => {
+  const counts = new Map<EnemyTypeName, number>();
+  for (const breach of breaches) {
+    counts.set(breach.enemyType, (counts.get(breach.enemyType) ?? 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .map(([enemyType, count]) => (count > 1 ? `${count}x ${enemyType}` : enemyType))
+    .join(', ');
+};
+
+const buildBreachAlert = (
+  prevAlert: BreachAlert | null,
+  amount: number,
+  breaches?: EnemyBreach[],
+): BreachAlert | null => {
+  if (amount <= 0) return prevAlert;
+  const id = (prevAlert?.id ?? 0) + 1;
+  const livesText = formatLivesLabel(amount);
+
+  if (!breaches || breaches.length === 0) {
+    return {
+      id,
+      livesLost: amount,
+      enemyTypes: [],
+      label: `BREACH -${livesText}`,
+    };
+  }
+
+  const enemyTypes: EnemyTypeName[] = [];
+  for (const breach of breaches) {
+    if (!enemyTypes.includes(breach.enemyType)) {
+      enemyTypes.push(breach.enemyType);
+    }
+  }
+
+  if (enemyTypes.includes(EnemyTypeName.Titan)) {
+    return {
+      id,
+      livesLost: amount,
+      enemyTypes,
+      label: `BOSS BREACH -${livesText}`,
+      sublabel: breaches.length === 1 ? 'Titan breached the core' : formatBreachSummary(breaches),
+    };
+  }
+
+  if (breaches.length === 1) {
+    return {
+      id,
+      livesLost: amount,
+      enemyTypes,
+      label: `${breaches[0].enemyType.toUpperCase()} BREACH -${livesText}`,
+    };
+  }
+
+  return {
+    id,
+    livesLost: amount,
+    enemyTypes,
+    label: `BREACH -${livesText}`,
+    sublabel: formatBreachSummary(breaches),
+  };
+};
+
+const handleLivesLost = (state: UiState, amount: number, breaches?: EnemyBreach[]): UiState => {
+  if (amount <= 0) return state;
   const lives = Math.max(0, state.lives - amount);
+  const breachAlert = buildBreachAlert(state.breachAlert, amount, breaches);
   if (lives > 0 || state.gameStatus !== 'playing') {
     return {
       ...state,
       lives,
+      breachAlert,
       gameStatus: lives <= 0 ? 'gameover' : state.gameStatus,
     };
   }
@@ -135,39 +220,91 @@ const handleLivesLost = (state: UiState, amount: number): UiState => {
   return {
     ...state,
     lives,
+    breachAlert,
     gameStatus: 'gameover',
     lastRunShardsAwarded: shardsEarned,
     metaProgression: recordMetaRunReward(state.metaProgression, shardsEarned, highestWave),
   };
 };
 
-const handleWaveCompleted = (state: UiState, wave: number): UiState => {
-  if (!isSectorCompleteWave(wave) || state.gameStatus !== 'playing') return state;
-  if (state.gameMode === 'ROGUELITE') {
+const applyWaveBonus = (state: UiState, wave: number, bonus: WaveBonusBreakdown): UiState => {
+  const clearBonus = Math.max(0, bonus.clearBonus);
+  const noLeakBonus = Math.max(0, bonus.noLeakBonus);
+  const interestBonus = Math.max(0, bonus.interestBonus);
+  const totalBonus = Math.max(0, bonus.totalBonus);
+  const killIncome = state.currentWaveKillIncome;
+  const breakdown: WaveIncomeBreakdown = {
+    wave,
+    killIncome,
+    clearBonus,
+    noLeakBonus,
+    interestBonus,
+    totalIncome: killIncome + totalBonus,
+  };
+  const nextBannerId = (state.waveIncomeBanner?.id ?? 0) + 1;
+
+  return {
+    ...state,
+    money: state.money + totalBonus,
+    totalCurrencyEarned: state.totalCurrencyEarned + totalBonus,
+    currentWaveKillIncome: 0,
+    lastWaveIncome: breakdown,
+    waveIncomeBanner: { ...breakdown, id: nextBannerId },
+  };
+};
+
+const hasWaveBonusPayload = (event: Extract<EngineEvent, { type: 'WaveCompleted' }>): boolean =>
+  event.clearBonus !== undefined ||
+  event.noLeakBonus !== undefined ||
+  event.interestBonus !== undefined ||
+  event.totalBonus !== undefined;
+
+const handleWaveCompleted = (
+  state: UiState,
+  event: Extract<EngineEvent, { type: 'WaveCompleted' }>,
+): UiState => {
+  let workingState = state;
+  if (hasWaveBonusPayload(event)) {
+    const clearBonus = event.clearBonus ?? 0;
+    const noLeakBonus = event.noLeakBonus ?? 0;
+    const interestBonus = event.interestBonus ?? 0;
+    const totalBonus = event.totalBonus ?? clearBonus + noLeakBonus + interestBonus;
+    workingState = applyWaveBonus(workingState, event.wave, {
+      clearBonus,
+      noLeakBonus,
+      interestBonus,
+      totalBonus,
+    });
+  }
+
+  if (!isSectorCompleteWave(event.wave) || workingState.gameStatus !== 'playing') {
+    return workingState;
+  }
+  if (workingState.gameMode === 'ROGUELITE') {
     const shardsEarned = calculateRoguelitePhaseShards();
     return {
-      ...state,
+      ...workingState,
       roguePhaseCompleted: true,
       lastRunShardsAwarded: shardsEarned,
       metaProgression: recordMetaRunReward(
-        state.metaProgression,
+        workingState.metaProgression,
         shardsEarned,
-        calculateSectorEndWave(state.roguePhase),
+        calculateSectorEndWave(workingState.roguePhase),
         false,
       ),
     };
   }
   const earnedRP = calculateResearchReward({
-    totalDamageDealt: state.totalDamageDealt,
-    totalCurrencyEarned: state.totalCurrencyEarned,
+    totalDamageDealt: workingState.totalDamageDealt,
+    totalCurrencyEarned: workingState.totalCurrencyEarned,
   });
   const shardsEarned = calculateSectorVictoryShards();
   return {
-    ...state,
+    ...workingState,
     gameStatus: 'victory',
-    researchPoints: state.researchPoints + earnedRP,
+    researchPoints: workingState.researchPoints + earnedRP,
     lastRunShardsAwarded: shardsEarned,
-    metaProgression: recordMetaRunReward(state.metaProgression, shardsEarned, wave),
+    metaProgression: recordMetaRunReward(workingState.metaProgression, shardsEarned, event.wave),
   };
 };
 
@@ -176,7 +313,7 @@ const reduceEngineEvent = (state: UiState, event: EngineEvent): UiState => {
     case 'MoneyAwarded':
       return { ...state, money: state.money + event.amount };
     case 'LivesLost':
-      return handleLivesLost(state, event.amount);
+      return handleLivesLost(state, event.amount, event.breaches);
     case 'DamageDealt':
       return { ...state, totalDamageDealt: state.totalDamageDealt + event.amount };
     case 'WaveStarted':
@@ -185,14 +322,18 @@ const reduceEngineEvent = (state: UiState, event: EngineEvent): UiState => {
         wave: event.wave,
         lastWaveStartedWave: event.wave,
         waveStartedNonce: state.waveStartedNonce + 1,
+        currentWaveKillIncome: 0,
       };
+    case 'WaveBonusAwarded':
+      return applyWaveBonus(state, event.wave, event);
     case 'WaveCompleted':
-      return handleWaveCompleted(state, event.wave);
+      return handleWaveCompleted(state, event);
     case 'EnemyKilled':
       return {
         ...state,
         money: state.money + event.reward,
         totalCurrencyEarned: state.totalCurrencyEarned + event.reward,
+        currentWaveKillIncome: state.currentWaveKillIncome + event.reward,
       };
     default:
       return state;
@@ -218,6 +359,11 @@ const resetRunFields = (state: UiState, runSeed: string) => ({
   lastRunShardsAwarded: 0,
   selectedEntityId: null,
   selectedTower: null,
+  announcement: null,
+  breachAlert: null,
+  currentWaveKillIncome: 0,
+  lastWaveIncome: null,
+  waveIncomeBanner: null,
   runSeed,
 });
 
@@ -295,6 +441,10 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
       return action.events.reduce(reduceEngineEvent, state);
     case 'setAnnouncement':
       return { ...state, announcement: action.announcement };
+    case 'clearBreachAlert':
+      return state.breachAlert === null ? state : { ...state, breachAlert: null };
+    case 'clearWaveIncomeBanner':
+      return state.waveIncomeBanner === null ? state : { ...state, waveIncomeBanner: null };
     case 'setGameMode':
       return { ...state, gameMode: action.mode };
     case 'startRogueliteRun':
@@ -323,6 +473,10 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
         selectedEntityId: null,
         selectedTower: null,
         announcement: null,
+        breachAlert: null,
+        currentWaveKillIncome: 0,
+        lastWaveIncome: null,
+        waveIncomeBanner: null,
         roguePhaseCompleted: false,
         customMapSeed: action.seed,
         customMapLayout: action.layout,

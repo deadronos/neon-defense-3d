@@ -1,4 +1,4 @@
-import { TowerType } from '../../types';
+import { ProjectileBehavior, TowerType } from '../../types';
 import type { TowerConfig } from '../../types';
 
 /**
@@ -14,6 +14,8 @@ export const TOWER_CONFIGS: Record<TowerType, TowerConfig> = {
     cooldown: 0.8, // seconds
     color: '#ff0055',
     description: 'Balanced kinetic energy pulses.',
+    projectileSpeed: 24,
+    projectileBehavior: ProjectileBehavior.Homing,
   },
   [TowerType.Rapid]: {
     name: 'Flux Emitter',
@@ -23,6 +25,8 @@ export const TOWER_CONFIGS: Record<TowerType, TowerConfig> = {
     cooldown: 0.15,
     color: '#00f2ff',
     description: 'High-frequency particle stream.',
+    projectileSpeed: 28,
+    projectileBehavior: ProjectileBehavior.Homing,
   },
   [TowerType.Sniper]: {
     name: 'Phase Driver',
@@ -32,6 +36,8 @@ export const TOWER_CONFIGS: Record<TowerType, TowerConfig> = {
     cooldown: 2.5,
     color: '#f9f871',
     description: 'Long-range quantum destabilizer.',
+    projectileSpeed: 120,
+    projectileBehavior: ProjectileBehavior.Hitscan,
   },
   [TowerType.Cryo]: {
     name: 'Cryo Projector',
@@ -41,6 +47,8 @@ export const TOWER_CONFIGS: Record<TowerType, TowerConfig> = {
     cooldown: 0.5,
     color: '#00ffff',
     description: 'Freezes enemies, slowing them down.',
+    projectileSpeed: 18,
+    projectileBehavior: ProjectileBehavior.Homing,
     freezeDuration: 2.0,
   },
   [TowerType.Missile]: {
@@ -51,6 +59,10 @@ export const TOWER_CONFIGS: Record<TowerType, TowerConfig> = {
     cooldown: 2.0,
     color: '#ff4500',
     description: 'Deals splash damage to clustered enemies.',
+    projectileSpeed: 13,
+    projectileBehavior: ProjectileBehavior.Ballistic,
+    splashFalloffMin: 0.35,
+    hitRadius: 0.75,
     splashRadius: 3.0,
   },
 };

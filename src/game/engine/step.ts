@@ -9,6 +9,7 @@ import { applyEnginePatch, mergePatch } from './state';
 import { stepTowers } from './tower';
 import type {
   EngineEvents,
+  EngineImpactAccumulator,
   EnginePatch,
   EngineState,
   EngineTickContext,
@@ -25,6 +26,8 @@ export interface EngineCache {
   // Reusable structures for projectiles
   projectileHits: Map<string, number>;
   projectileFreeze: Map<string, number>;
+  projectileImpactAccumulators?: Map<string, EngineImpactAccumulator>;
+  projectileImpactPool?: EngineImpactAccumulator[];
   activeProjectiles: EngineProjectile[];
   enemiesById: Map<string, EngineEnemy>;
   enemyPositions: Map<string, EngineMutableVector3>;
@@ -49,8 +52,10 @@ export interface EngineCache {
 
 export interface StepEngineOptions {
   greedMultiplier?: number;
+  currentMoney?: number;
   prepTimeMs?: number;
   roguePhase?: number;
+  runSeed?: string;
   tileSize?: number;
   upgrades?: UpgradeLevels;
   metaUpgrades?: MetaUpgradeLevels;
@@ -73,6 +78,9 @@ export const stepEngine = (
   const waveResult = stepWave(state, pathWaypoints, context, {
     prepTimeMs: options.prepTimeMs,
     roguePhase: options.roguePhase,
+    runSeed: options.runSeed,
+    currentMoney: options.currentMoney,
+    greedMultiplier: options.greedMultiplier,
   });
   let workingState = applyEnginePatch(state, waveResult.patch);
   let patch: EnginePatch = mergePatch({}, waveResult.patch);
@@ -113,10 +121,23 @@ export const stepEngine = (
     ),
   };
 
+  let leakedThisTick = 0;
+  for (const event of enemyResult.events.immediate) {
+    if (event.type === 'LivesLost') {
+      leakedThisTick += event.breaches ? event.breaches.length : Math.max(1, event.amount);
+    }
+  }
+
   if (workingState.wave !== null) {
-    patch = mergePatch(patch, {
-      wave: { ...workingState.wave, enemiesAlive: workingState.enemies.length },
-    });
+    const nextWave = {
+      ...workingState.wave,
+      enemiesAlive: workingState.enemies.length,
+      ...(leakedThisTick > 0 && {
+        leaksThisWave: (workingState.wave.leaksThisWave ?? 0) + leakedThisTick,
+      }),
+    };
+    workingState = applyEnginePatch(workingState, { wave: nextWave });
+    patch = mergePatch(patch, { wave: nextWave });
   }
 
   return { patch, events, state: workingState };

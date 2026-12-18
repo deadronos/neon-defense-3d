@@ -60,6 +60,8 @@ export interface GameContextProps {
   setGameSpeed: (speed: number) => void;
   renderStateRef: MutableRefObject<RenderState>;
   clearAnnouncement: () => void;
+  clearBreachAlert?: () => void;
+  clearWaveIncomeBanner?: () => void;
 }
 
 export type GameUiContextProps = Omit<
