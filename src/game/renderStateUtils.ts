@@ -11,7 +11,7 @@ import type {
 import { gridKey } from '../utils/gridKey';
 import { lerp } from '../utils/math';
 
-import { selectEnemyWorldPosition } from './engine/selectors';
+import { resolveEnemyRoute, selectEnemyWorldPosition } from './engine/selectors';
 import type { EngineState, EngineVector2 } from './engine/types';
 import { resolveEnemyHeading } from './render/enemyFacing';
 import type { FeedbackCue } from './render/feedback';
@@ -73,9 +73,10 @@ export const syncRenderState = (
     enemyTypeMap: Map<EnemyTypeName, EnemyConfig>;
     pathWaypoints: readonly EngineVector2[];
     tileSize: number;
+    routes?: readonly (readonly EngineVector2[])[];
   },
 ) => {
-  const { enemyTypeMap, pathWaypoints, tileSize } = context;
+  const { enemyTypeMap, pathWaypoints, tileSize, routes } = context;
   const engineEnemies = engine.enemies;
 
   // Reuse enemy objects by ID and retain their previous positions for interpolation.
@@ -89,10 +90,11 @@ export const syncRenderState = (
     if (renderEnemy) {
       renderState.previousEnemyPositions.set(engEnemy.id, renderEnemy.position);
     }
-    const pos = selectEnemyWorldPosition(engEnemy, pathWaypoints, tileSize);
+    const activePath = resolveEnemyRoute(engEnemy, pathWaypoints, routes);
+    const pos = selectEnemyWorldPosition(engEnemy, pathWaypoints, tileSize, routes);
     const priorHeading = renderEnemy?.heading ?? renderState.previousEnemyHeadings.get(engEnemy.id);
     const heading = resolveEnemyHeading({
-      pathWaypoints,
+      pathWaypoints: activePath,
       pathIndex: engEnemy.pathIndex,
       tileSize,
       previousPosition,

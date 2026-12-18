@@ -29,6 +29,7 @@ export interface StepWaveOptions {
   runSeed?: string;
   currentMoney?: number;
   greedMultiplier?: number;
+  routes?: readonly (readonly EngineVector2[])[];
 }
 
 interface LegacyWaveConfig {
@@ -108,6 +109,7 @@ const spawnEnemy = (
   rng: () => number,
   idCounters: EngineIdCounters,
   phaseMultiplier: number,
+  routeIndex?: number,
 ): { enemy: EngineEnemy; idCounters: EngineIdCounters } => {
   const waveMultiplier = wave;
   const hp = typeConfig.hpBase * (1 + (waveMultiplier - 1) * 0.4) * phaseMultiplier;
@@ -121,6 +123,7 @@ const spawnEnemy = (
   const enemy: EngineEnemy = {
     id,
     type: typeConfig.name,
+    ...(routeIndex !== undefined && { routeIndex }),
     pathIndex: 0,
     progress: 0,
     hp,
@@ -184,6 +187,16 @@ interface SpawnStepOutput {
   bossEvents: EngineEvent[];
 }
 
+const hasAvailablePath = (
+  pathWaypoints: readonly EngineVector2[],
+  routes?: readonly (readonly EngineVector2[])[],
+): boolean => {
+  if (routes && routes.length > 0) {
+    return routes.some((route) => route.length > 0);
+  }
+  return pathWaypoints.length > 0;
+};
+
 const stepScheduledSpawning = (
   state: EngineState,
   waveState: EngineWaveState,
@@ -191,6 +204,7 @@ const stepScheduledSpawning = (
   context: EngineTickContext,
   phaseMultiplier: number,
   idCounters: EngineIdCounters,
+  routes?: readonly (readonly EngineVector2[])[],
 ): SpawnStepOutput => {
   const spawnQueue = waveState.spawnQueue ?? [];
   let spawnCursor = waveState.spawnCursor ?? 0;
@@ -200,12 +214,14 @@ const stepScheduledSpawning = (
   const spawnList: EngineEnemy[] = [];
   const bossEvents: EngineEvent[] = [];
   let nextCounters = idCounters;
+  const routeCount = routes && routes.length > 1 ? routes.length : 1;
 
   while (remaining > 0 && spawnCursor < spawnQueue.length && timerMs <= 0) {
-    if (pathWaypoints.length === 0) break;
+    if (!hasAvailablePath(pathWaypoints, routes)) break;
 
     const entry = spawnQueue[spawnCursor];
     const typeConfig = ENEMY_CONFIG_BY_TYPE[entry.enemyType];
+    const routeIndex = routeCount > 1 ? spawnCursor % routeCount : undefined;
     const spawnResult = spawnEnemy(
       state,
       waveState.wave,
@@ -213,6 +229,7 @@ const stepScheduledSpawning = (
       context.rng,
       nextCounters,
       phaseMultiplier,
+      routeIndex,
     );
     nextCounters = spawnResult.idCounters;
     spawnList.push(spawnResult.enemy);
@@ -257,21 +274,25 @@ const stepLegacySpawning = (
   context: EngineTickContext,
   phaseMultiplier: number,
   idCounters: EngineIdCounters,
+  routes?: readonly (readonly EngineVector2[])[],
 ): SpawnStepOutput => {
   let timerMs = waveState.timerMs - context.deltaMs;
   let remaining = waveState.enemiesRemainingToSpawn;
+  let spawnCursor = waveState.spawnCursor ?? 0;
   const spawnIntervalMs = waveState.spawnIntervalMs;
   const spawnList: EngineEnemy[] = [];
   const bossEvents: EngineEvent[] = [];
   let nextCounters = idCounters;
+  const routeCount = routes && routes.length > 1 ? routes.length : 1;
 
   const config = createLegacyWaveConfig(waveState.wave);
   while (remaining > 0 && timerMs <= 0) {
-    if (pathWaypoints.length === 0) break;
+    if (!hasAvailablePath(pathWaypoints, routes)) break;
 
     const escortStride = Math.floor((config.count + config.bossCount) / (config.bossCount + 1));
     const isBoss = remaining % escortStride === 0 && remaining / escortStride <= config.bossCount;
     const typeConfig = isBoss ? ENEMY_TYPES.BOSS : chooseEnemyType(config.types, context.rng);
+    const routeIndex = routeCount > 1 ? spawnCursor % routeCount : undefined;
     const spawnResult = spawnEnemy(
       state,
       waveState.wave,
@@ -279,6 +300,7 @@ const stepLegacySpawning = (
       context.rng,
       nextCounters,
       phaseMultiplier,
+      routeIndex,
     );
     nextCounters = spawnResult.idCounters;
     spawnList.push(spawnResult.enemy);
@@ -290,6 +312,7 @@ const stepLegacySpawning = (
         wave: waveState.wave,
       });
     }
+    spawnCursor += 1;
     timerMs += isBoss ? spawnIntervalMs * 1.5 : spawnIntervalMs;
     remaining -= 1;
   }
@@ -303,6 +326,7 @@ const stepLegacySpawning = (
       phase,
       enemiesRemainingToSpawn: remaining,
       enemiesAlive: enemies.length,
+      ...(routeCount > 1 && { spawnCursor }),
       timerMs: timerMs > 0 ? timerMs : spawnIntervalMs + timerMs,
     },
     enemies,
@@ -391,8 +415,17 @@ export const stepWave = (
             context,
             phaseMultiplier,
             idCounters,
+            options.routes,
           )
-        : stepLegacySpawning(state, waveState, pathWaypoints, context, phaseMultiplier, idCounters);
+        : stepLegacySpawning(
+            state,
+            waveState,
+            pathWaypoints,
+            context,
+            phaseMultiplier,
+            idCounters,
+            options.routes,
+          );
 
     waveState = spawnStep.waveState;
     enemies = spawnStep.enemies;

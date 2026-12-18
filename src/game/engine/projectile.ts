@@ -63,6 +63,7 @@ export interface StepProjectilesOptions {
   tileSize?: number;
   mapWidth?: number;
   mapHeight?: number;
+  routes?: readonly (readonly EngineVector2[])[];
 }
 
 const DEFAULT_TILE_SIZE = 2;
@@ -546,6 +547,7 @@ const prepareProjectileStepCaches = (
   mapWidth?: number,
   mapHeight?: number,
   cache?: EngineCache,
+  routes?: readonly (readonly EngineVector2[])[],
 ) => {
   const { hits, freezeHits, activeProjectiles, enemiesById } = getOrCreateProjectileCaches(cache);
   const accumulators = cache
@@ -575,6 +577,7 @@ const prepareProjectileStepCaches = (
     enemyPositionPool,
     spatialGrid: cache?.spatialGrid,
     pathWaypoints,
+    routes,
     tileSize,
     mapWidth,
     mapHeight,
@@ -628,6 +631,7 @@ export const stepProjectiles = (
     options.mapWidth,
     options.mapHeight,
     cache,
+    options.routes,
   );
   const impactPoolCursor = { index: 0 };
 

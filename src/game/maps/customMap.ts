@@ -2,11 +2,12 @@ import { TileType } from '../../types';
 import { isRecord } from '../persistence/utils';
 
 import { MAP_HEIGHT, MAP_WIDTH } from './mapLayouts';
-import { generatePath } from './pathfinding';
+import { buildWalkableRoutes, findDisconnectedSpawns } from './pathfinding';
 
 export const CUSTOM_MAP_SCHEMA_VERSION = 1;
 export const CUSTOM_MAPS_STORAGE_KEY = 'neon_defense_custom_maps_v1';
 export const MAX_CUSTOM_MAP_NAME_LENGTH = 64;
+export const MAX_CUSTOM_MAP_SPAWNS = 4;
 
 export const MIN_CUSTOM_MAP_WIDTH = 6;
 export const MIN_CUSTOM_MAP_HEIGHT = 4;
@@ -141,19 +142,35 @@ export const validateMapLayout = (
     return { ok: false, errors, pathLength: 0 };
   }
 
-  if (spawnCount !== 1) {
-    errors.push(`Map must contain exactly 1 Spawn tile (found ${spawnCount}).`);
+  if (spawnCount === 0) {
+    errors.push('Map must contain at least 1 Spawn tile (found 0).');
+  } else if (spawnCount > MAX_CUSTOM_MAP_SPAWNS) {
+    errors.push(
+      `Map must contain at most ${MAX_CUSTOM_MAP_SPAWNS} Spawn tiles (found ${spawnCount}).`,
+    );
   }
   if (baseCount !== 1) {
     errors.push(`Map must contain exactly 1 Base tile (found ${baseCount}).`);
   }
 
   let pathLength = 0;
-  if (spawnCount === 1 && baseCount === 1) {
-    const path = generatePath(layout as number[][]);
-    pathLength = path.length;
-    if (pathLength === 0) {
-      errors.push('No valid connected path from Spawn to Base.');
+  if (spawnCount >= 1 && spawnCount <= MAX_CUSTOM_MAP_SPAWNS && baseCount === 1) {
+    const typedLayout = layout as number[][];
+    const disconnectedSpawns = findDisconnectedSpawns(typedLayout);
+    if (disconnectedSpawns.length > 0) {
+      if (spawnCount === 1) {
+        errors.push('No valid connected path from Spawn to Base.');
+      } else {
+        for (const [sx, sz] of disconnectedSpawns) {
+          errors.push(`Spawn at (${sx}, ${sz}) has no valid connected path to Base.`);
+        }
+      }
+    } else {
+      const routes = buildWalkableRoutes(typedLayout);
+      pathLength = routes[0]?.waypoints.length ?? 0;
+      if (pathLength === 0) {
+        errors.push('No valid connected path from Spawn to Base.');
+      }
     }
   }
 

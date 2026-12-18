@@ -26,7 +26,7 @@ describe('MapEditorModal', () => {
     // Clear the template grid -> should show invalid spawn & base errors
     await user.click(screen.getByRole('button', { name: /^clear$/i }));
     expect(screen.getByText(/invalid map layout/i)).toBeInTheDocument();
-    expect(screen.getByText(/exactly 1 spawn tile \(found 0\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/at least 1 spawn tile \(found 0\)/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /play map/i })).toBeDisabled();
 
     // Paint Spawn at (0,0), Path at (1,0), Base at (2,0)

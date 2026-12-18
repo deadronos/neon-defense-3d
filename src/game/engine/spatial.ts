@@ -29,6 +29,7 @@ export const buildSpatialGrid = (
   scratchPosition: EngineMutableVector3 = [0, 0, 0],
   enemyPositions?: Map<string, EngineMutableVector3>,
   enemyPositionPool?: EngineMutableVector3[],
+  routes?: readonly (readonly EngineVector2[])[],
 ): SpatialGrid => {
   const size = width * height;
   const reused = reuseGrid?.length === size ? reuseGrid : undefined;
@@ -47,7 +48,7 @@ export const buildSpatialGrid = (
   }
 
   for (const enemy of enemies) {
-    const pos = writeEnemyWorldPosition(scratchPosition, enemy, pathWaypoints, tileSize);
+    const pos = writeEnemyWorldPosition(scratchPosition, enemy, pathWaypoints, tileSize, routes);
     if (enemyPositions) {
       const stored = enemyPositionPool?.pop() ?? [0, 0, 0];
       stored[0] = pos[0];

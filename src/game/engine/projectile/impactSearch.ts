@@ -10,20 +10,21 @@ export interface ImpactContext {
   enemyPositionPool: EngineMutableVector3[];
   spatialGrid?: SpatialGrid;
   pathWaypoints: readonly EngineVector2[];
+  routes?: readonly (readonly EngineVector2[])[];
   tileSize: number;
   mapWidth?: number;
   mapHeight?: number;
 }
 
 export const ensureEnemyPosition = (enemy: EngineEnemy, context: ImpactContext): EngineVector3 => {
-  const { enemyPositions, enemyPositionPool, pathWaypoints, tileSize } = context;
+  const { enemyPositions, enemyPositionPool, pathWaypoints, routes, tileSize } = context;
   const existing = enemyPositions.get(enemy.id);
   if (existing !== undefined) {
-    writeEnemyWorldPosition(existing, enemy, pathWaypoints, tileSize);
+    writeEnemyWorldPosition(existing, enemy, pathWaypoints, tileSize, routes);
     return existing;
   }
   const next = enemyPositionPool.pop() ?? [0, 0, 0];
-  writeEnemyWorldPosition(next, enemy, pathWaypoints, tileSize);
+  writeEnemyWorldPosition(next, enemy, pathWaypoints, tileSize, routes);
   enemyPositions.set(enemy.id, next);
   return next;
 };

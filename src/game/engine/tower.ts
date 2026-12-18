@@ -29,6 +29,7 @@ export interface StepTowersOptions {
   tileSize?: number;
   mapWidth?: number;
   mapHeight?: number;
+  routes?: readonly (readonly EngineVector2[])[];
 }
 
 interface TargetSelection {
@@ -139,6 +140,7 @@ const selectTowerTarget = (params: {
   mode: TargetingMode;
   stickyTargetId: string | undefined;
   pathWaypoints: readonly EngineVector2[];
+  routes?: readonly (readonly EngineVector2[])[];
   tileSize: number;
   mapWidth: number;
   mapHeight: number;
@@ -153,6 +155,7 @@ const selectTowerTarget = (params: {
     mode,
     stickyTargetId,
     pathWaypoints,
+    routes,
     tileSize,
     mapWidth,
     mapHeight,
@@ -172,7 +175,7 @@ const selectTowerTarget = (params: {
 
     const position =
       enemyPositions?.get(enemy.id) ??
-      writeEnemyWorldPosition(scratchEnemyPos, enemy, pathWaypoints, tileSize);
+      writeEnemyWorldPosition(scratchEnemyPos, enemy, pathWaypoints, tileSize, routes);
     const distance = distanceSquaredXZ(towerPos, position);
     if (distance > rangeSquared) return;
 
@@ -220,6 +223,7 @@ const prepareSpatialGrid = (
   mapHeight: number,
   scratchEnemyPos: EngineMutableVector3,
   cache?: EngineCache,
+  routes?: readonly (readonly EngineVector2[])[],
 ): SpatialGrid | undefined => {
   const enemyPositions = cache?.enemyPositions;
   const enemyPositionPool = cache?.enemyPositionPool;
@@ -240,6 +244,7 @@ const prepareSpatialGrid = (
           scratchEnemyPos,
           enemyPositions,
           enemyPositionPool,
+          routes,
         )
       : undefined;
 
@@ -298,6 +303,7 @@ const createFiredProjectile = (params: {
   stats: ReturnType<typeof getTowerStats>;
   selection: TargetSelection;
   pathWaypoints: readonly EngineVector2[];
+  routes?: readonly (readonly EngineVector2[])[];
   tileSize: number;
   targetPositionPool: EngineMutableVector3[] | undefined;
 }): EngineProjectile => {
@@ -310,6 +316,7 @@ const createFiredProjectile = (params: {
     stats,
     selection,
     pathWaypoints,
+    routes,
     tileSize,
     targetPositionPool,
   } = params;
@@ -329,6 +336,7 @@ const createFiredProjectile = (params: {
           enemyPos: lastTargetPosition,
           projectileSpeed: config.projectileSpeed,
           pathWaypoints,
+          routes,
           tileSize,
         })
       : undefined;
@@ -360,6 +368,7 @@ interface SingleTowerStepContext {
   mapHeight: number;
   spatialGrid: SpatialGrid | undefined;
   pathWaypoints: readonly EngineVector2[];
+  routes?: readonly (readonly EngineVector2[])[];
   upgrades: EngineTickContext['upgrades'];
   metaUpgrades: EngineTickContext['metaUpgrades'];
   enemyPositions: Map<string, EngineMutableVector3> | undefined;
@@ -410,6 +419,7 @@ const stepSingleTower = (
       mode,
       stickyTargetId: modeChanged ? undefined : tower.targetId,
       pathWaypoints: params.pathWaypoints,
+      routes: params.routes,
       tileSize,
       mapWidth: params.mapWidth,
       mapHeight: params.mapHeight,
@@ -439,6 +449,7 @@ const stepSingleTower = (
       stats,
       selection: params.selection,
       pathWaypoints: params.pathWaypoints,
+      routes: params.routes,
       tileSize,
       targetPositionPool: params.targetPositionPool,
     }),
@@ -486,6 +497,7 @@ export const stepTowers = (
     mapHeight,
     scratchEnemyPos,
     cache,
+    options.routes,
   );
   const deltaMs = Math.max(0, context.deltaMs);
 
@@ -497,6 +509,7 @@ export const stepTowers = (
     mapHeight,
     spatialGrid,
     pathWaypoints,
+    routes: options.routes,
     upgrades: context.upgrades,
     metaUpgrades: context.metaUpgrades,
     enemyPositions,

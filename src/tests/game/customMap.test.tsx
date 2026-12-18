@@ -73,20 +73,52 @@ describe('customMap validation, persistence, and launch', () => {
       expect(tileRes.errors[0]).toContain('Invalid tile value');
     });
 
-    it('rejects missing or duplicate spawn and base tiles', () => {
+    it('rejects missing spawn/base, duplicate bases, and excessive spawns', () => {
       const empty = createEmptyMapLayout();
       const resEmpty = validateMapLayout(empty);
       expect(resEmpty.ok).toBe(false);
-      expect(resEmpty.errors).toContain('Map must contain exactly 1 Spawn tile (found 0).');
+      expect(resEmpty.errors).toContain('Map must contain at least 1 Spawn tile (found 0).');
       expect(resEmpty.errors).toContain('Map must contain exactly 1 Base tile (found 0).');
 
-      const dup = createSimpleValidLayout();
-      dup[5][5] = TileType.Spawn;
-      dup[6][6] = TileType.Base;
-      const resDup = validateMapLayout(dup);
-      expect(resDup.ok).toBe(false);
-      expect(resDup.errors).toContain('Map must contain exactly 1 Spawn tile (found 2).');
-      expect(resDup.errors).toContain('Map must contain exactly 1 Base tile (found 2).');
+      const dupBase = createSimpleValidLayout();
+      dupBase[6][6] = TileType.Base;
+      const resDupBase = validateMapLayout(dupBase);
+      expect(resDupBase.ok).toBe(false);
+      expect(resDupBase.errors).toContain('Map must contain exactly 1 Base tile (found 2).');
+
+      const tooManySpawns = createSimpleValidLayout();
+      tooManySpawns[1][0] = TileType.Spawn;
+      tooManySpawns[2][0] = TileType.Spawn;
+      tooManySpawns[3][0] = TileType.Spawn;
+      tooManySpawns[4][0] = TileType.Spawn;
+      const resTooMany = validateMapLayout(tooManySpawns);
+      expect(resTooMany.ok).toBe(false);
+      expect(resTooMany.errors).toContain('Map must contain at most 4 Spawn tiles (found 5).');
+    });
+
+    it('accepts valid multi-spawn maps and rejects disconnected secondary spawns', () => {
+      const layout = createEmptyMapLayout();
+      // Spawn 0 -> Base along top row
+      layout[0][0] = TileType.Spawn;
+      layout[0][1] = TileType.Path;
+      layout[0][2] = TileType.Path;
+      layout[0][3] = TileType.Base;
+      // Spawn 1 -> Base along right side of row 1
+      layout[2][3] = TileType.Spawn;
+      layout[1][3] = TileType.Path;
+
+      const validRes = validateMapLayout(layout);
+      expect(validRes.ok).toBe(true);
+      expect(validRes.errors).toEqual([]);
+      expect(validRes.pathLength).toBe(4);
+
+      // Add a disconnected 3rd spawn
+      layout[7][11] = TileType.Spawn;
+      const disconnectedRes = validateMapLayout(layout);
+      expect(disconnectedRes.ok).toBe(false);
+      expect(disconnectedRes.errors).toContain(
+        'Spawn at (11, 7) has no valid connected path to Base.',
+      );
     });
 
     it('rejects disconnected spawn and base', () => {

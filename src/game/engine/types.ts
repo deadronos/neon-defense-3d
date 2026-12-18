@@ -19,6 +19,8 @@ export type EngineMutableVector3 = [number, number, number];
 export interface EngineEnemy {
   id: string;
   type: EnemyTypeName;
+  /** Index of the assigned route when a map defines multiple routes (defaults to 0). */
+  routeIndex?: number;
   pathIndex: number;
   progress: number;
   hp: number;
