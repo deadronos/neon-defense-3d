@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import { EffectKind } from '../../../types';
+import { createSeededRng } from '../../engine/rng';
 import type { ParticlePool } from '../instancing/ParticlePool';
 
 /** Injectable random source returning values in [0, 1). */
@@ -321,6 +322,7 @@ interface ParticleSpawn {
 }
 
 const spawnScratch: ParticleSpawn = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
+const spawnColorScratch = new THREE.Color();
 
 type PatternWriter = (
   out: ParticleSpawn,
@@ -432,14 +434,15 @@ const writePattern = (
 
 /**
  * Spawns pooled particles and returns shockwave ring descriptors for one effect.
- * The random source is injectable so callers can make visual variation deterministic.
+ * Without an injected random source, variation is seeded deterministically from
+ * `effectId` so replaying the same effect id yields an identical burst.
  */
 export const spawnEffectParticles = (
   pool: ParticlePool,
   params: SpawnEffectParticlesParams,
 ): SpawnEffectResult => {
   const profile = getEffectProfile(params.kind);
-  const random = params.random ?? Math.random;
+  const random = params.random ?? createSeededRng(`effect:${params.effectId}`);
   const density = params.density ?? 1;
   const reducedMotion = params.reducedMotion ?? false;
   const particleCount = resolveCountFromProfile(profile, density, reducedMotion);
@@ -450,7 +453,7 @@ export const spawnEffectParticles = (
   const particleScale = baseScale * profile.sizeScale * visualScale;
   const palette = resolvePalette(profile, params.color);
   const shockwaveColor = resolveShockwaveColor(profile, params.color);
-  const particleColor = new THREE.Color();
+  const particleColor = spawnColorScratch;
 
   for (let index = 0; index < particleCount; index += 1) {
     writePattern(profile.pattern, spawnScratch, params.position, profile, baseScale, random);

@@ -9,10 +9,11 @@ import { createGridGeometry } from '../geometry/grid';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { useTileHover } from '../hooks/useTileHover';
 import { TILE_SIZE, MAP_WIDTH, MAP_HEIGHT } from '../maps/mapLayouts';
+import { resolveMapVisualTheme } from '../render/mapThemes';
 import { computePathProgressByTile } from '../render/pathFlow';
 import {
-  createTileMaterial,
-  createGridMaterial,
+  createTerrainMaterials,
+  disposeTerrainMaterials,
   updateTerrainShaderUniforms,
 } from '../render/tileShaders';
 
@@ -27,16 +28,9 @@ const TILE_GEOMETRY = new THREE.PlaneGeometry(TILE_SIZE * 0.95, TILE_SIZE * 0.95
 TILE_GEOMETRY.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 100);
 const TILE_ROTATION = new THREE.Euler(-Math.PI / 2, 0, 0);
 
-const TILE_COLORS: Record<TileType, string> = {
-  [TileType.Grass]: '#0b1020',
-  [TileType.Path]: '#0b3a5a',
-  [TileType.Spawn]: '#5a1b1b',
-  [TileType.Base]: '#3b1b5a',
-};
-
 // eslint-disable-next-line max-lines-per-function
 export const World = React.memo(() => {
-  const { mapGrid } = useWorld();
+  const { mapGrid, currentMapIndex } = useWorld();
 
   const grassMeshRef = useRef<THREE.InstancedMesh>(null);
   const pathMeshRef = useRef<THREE.InstancedMesh>(null);
@@ -60,30 +54,21 @@ export const World = React.memo(() => {
 
   const reducedMotion = usePrefersReducedMotion();
 
-  // Create shader materials
-  const gridMaterial = useMemo(() => createGridMaterial(), []);
-
-  const grassMaterial = useMemo(
-    () => createTileMaterial(TILE_COLORS[TileType.Grass], TileType.Grass),
-    [],
-  );
-  const pathMaterial = useMemo(
-    () => createTileMaterial(TILE_COLORS[TileType.Path], TileType.Path),
-    [],
-  );
-  const spawnMaterial = useMemo(
-    () => createTileMaterial(TILE_COLORS[TileType.Spawn], TileType.Spawn),
-    [],
-  );
-  const baseMaterial = useMemo(
-    () => createTileMaterial(TILE_COLORS[TileType.Base], TileType.Base),
-    [],
+  const theme = useMemo(
+    () => resolveMapVisualTheme(currentMapIndex, mapGrid),
+    [currentMapIndex, mapGrid],
   );
 
-  const terrainMaterials = useMemo(
-    () => [gridMaterial, grassMaterial, pathMaterial, spawnMaterial, baseMaterial],
-    [gridMaterial, grassMaterial, pathMaterial, spawnMaterial, baseMaterial],
-  );
+  // Rebuild terrain materials whenever the resolved map theme changes.
+  const terrainMaterials = useMemo(() => createTerrainMaterials(theme), [theme]);
+  const {
+    grid: gridMaterial,
+    grass: grassMaterial,
+    path: pathMaterial,
+    spawn: spawnMaterial,
+    base: baseMaterial,
+  } = terrainMaterials;
+
   const smoothHoverRef = useRef({
     x: -999,
     z: -999,
@@ -105,19 +90,11 @@ export const World = React.memo(() => {
     const lerpRate = reducedMotion ? 1 : Math.min(1, delta * 12);
     smoothHover.active += (targetHover.active - smoothHover.active) * lerpRate;
 
-    updateTerrainShaderUniforms(terrainMaterials, time, reducedMotion, smoothHover);
+    updateTerrainShaderUniforms(terrainMaterials.all, time, reducedMotion, smoothHover);
   });
 
-  // Cleanup materials on unmount
-  useEffect(() => {
-    return () => {
-      gridMaterial.dispose();
-      grassMaterial.dispose();
-      pathMaterial.dispose();
-      spawnMaterial.dispose();
-      baseMaterial.dispose();
-    };
-  }, [gridMaterial, grassMaterial, pathMaterial, spawnMaterial, baseMaterial]);
+  // Cleanup the active material set on theme change or unmount.
+  useEffect(() => () => disposeTerrainMaterials(terrainMaterials), [terrainMaterials]);
 
   const tilesByType = useMemo(() => {
     const grass: Tile[] = [];

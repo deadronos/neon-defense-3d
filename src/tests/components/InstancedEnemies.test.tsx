@@ -219,3 +219,51 @@ describe('InstancedEnemies facing', () => {
     }
   });
 });
+
+const readAttribute = (element: Element | null, name: string): string | null => {
+  if (!element) return null;
+  for (const attribute of Array.from(element.attributes)) {
+    if (attribute.name.toLowerCase() === name.toLowerCase()) return attribute.value;
+  }
+  return null;
+};
+
+const readElementProps = (element: Element | null): Record<string, unknown> | undefined => {
+  if (!element) return undefined;
+  const propsKey = Object.keys(element).find((key) => key.startsWith('__reactProps$'));
+  if (!propsKey) return undefined;
+  return (element as unknown as Record<string, unknown>)[propsKey] as Record<string, unknown>;
+};
+
+describe('InstancedEnemies health bars', () => {
+  it('renders transparent, depth-independent layers with ordered renderOrder', () => {
+    const { container, unmount } = render(<InstancedEnemies />);
+    const instancedMeshes = Array.from(container.querySelectorAll('instancedmesh'));
+    const bars = instancedMeshes.slice(4, 7);
+
+    try {
+      expect(bars).toHaveLength(3);
+      expect(bars.map((bar) => readAttribute(bar, 'renderOrder'))).toEqual(['10', '11', '12']);
+
+      for (const [index, bar] of bars.entries()) {
+        const material = bar.querySelector('meshbasicmaterial');
+        expect(material).not.toBeNull();
+        expect(readAttribute(material, 'color')).toBe(['#10162a', '#78ff97', '#63cdff'][index]);
+        const props = readElementProps(material);
+        expect(props?.depthTest).toBe(false);
+        expect(props?.depthWrite).toBe(false);
+        expect(props?.transparent).toBe(true);
+        expect(props?.toneMapped).toBe(false);
+      }
+
+      expect(readElementProps(bars[2].querySelector('meshbasicmaterial'))?.blending).toBe(
+        THREE.AdditiveBlending,
+      );
+      expect(readElementProps(bars[0].querySelector('meshbasicmaterial'))?.blending).toBe(
+        THREE.NormalBlending,
+      );
+    } finally {
+      unmount();
+    }
+  });
+});

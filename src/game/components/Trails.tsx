@@ -3,9 +3,40 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 
 import { useGameSpeed, useRenderState, useUiSelector } from '../gameContexts';
+import {
+  resolveTrailOffsetGenerator,
+  writeTrailOffset,
+  type TrailOffsetGenerator,
+  type TrailOffsetScratch,
+} from '../render/trailOffsets';
 
 import { ensureInstanceColor, TEMP_COLOR } from './instancing/instancedUtils';
 import { ParticlePool } from './instancing/ParticlePool';
+
+const spawnIntervalSeconds = 0.05;
+const pruneIntervalSeconds = 1;
+
+const pruneStaleTrailEntries = (
+  now: number,
+  lastPruneTime: number,
+  activeEnemyIds: ReadonlySet<string>,
+  lastSpawnByEnemyId: Map<string, number>,
+  trailOffsetsByEnemyId: Map<string, TrailOffsetGenerator>,
+): number => {
+  if (now - lastPruneTime < pruneIntervalSeconds) return lastPruneTime;
+
+  for (const id of lastSpawnByEnemyId.keys()) {
+    if (!activeEnemyIds.has(id)) {
+      lastSpawnByEnemyId.delete(id);
+    }
+  }
+  for (const id of trailOffsetsByEnemyId.keys()) {
+    if (!activeEnemyIds.has(id)) {
+      trailOffsetsByEnemyId.delete(id);
+    }
+  }
+  return now;
+};
 
 export const InstancedTrails: React.FC = () => {
   const gameStatus = useUiSelector((state) => state.ui.gameStatus);
@@ -15,11 +46,12 @@ export const InstancedTrails: React.FC = () => {
   const count = 10000;
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const colorHelper = useMemo(() => new THREE.Color(), []);
+  const trailOffsetScratch = useMemo<TrailOffsetScratch>(() => ({ x: 0, y: 0, z: 0 }), []);
 
   const lastSpawnByEnemyIdRef = useRef<Map<string, number>>(new Map());
+  const trailOffsetsByEnemyIdRef = useRef<Map<string, TrailOffsetGenerator>>(new Map());
   const activeEnemyIdsRef = useRef<Set<string>>(new Set());
   const lastPruneTimeRef = useRef(0);
-  const spawnIntervalSeconds = 0.05;
 
   const [pool] = useState(() => new ParticlePool(count));
 
@@ -34,6 +66,7 @@ export const InstancedTrails: React.FC = () => {
 
     const now = state.clock.elapsedTime;
     const lastSpawnByEnemyId = lastSpawnByEnemyIdRef.current;
+    const trailOffsetsByEnemyId = trailOffsetsByEnemyIdRef.current;
     const activeEnemyIds = activeEnemyIdsRef.current;
     activeEnemyIds.clear();
 
@@ -47,14 +80,13 @@ export const InstancedTrails: React.FC = () => {
 
       colorHelper.set(enemy.config.color);
 
-      const ox = (Math.random() - 0.5) * 0.2;
-      const oy = (Math.random() - 0.5) * 0.2;
-      const oz = (Math.random() - 0.5) * 0.2;
+      const offsetGenerator = resolveTrailOffsetGenerator(trailOffsetsByEnemyId, enemy.id);
+      writeTrailOffset(offsetGenerator, trailOffsetScratch);
 
       pool.activateParticle(
-        enemy.position[0] + ox,
-        enemy.position[1] + 0.5 + oy,
-        enemy.position[2] + oz,
+        enemy.position[0] + trailOffsetScratch.x,
+        enemy.position[1] + 0.5 + trailOffsetScratch.y,
+        enemy.position[2] + trailOffsetScratch.z,
         0,
         0,
         0,
@@ -67,14 +99,13 @@ export const InstancedTrails: React.FC = () => {
       );
     }
 
-    if (now - lastPruneTimeRef.current >= 1) {
-      lastPruneTimeRef.current = now;
-      for (const id of lastSpawnByEnemyId.keys()) {
-        if (!activeEnemyIds.has(id)) {
-          lastSpawnByEnemyId.delete(id);
-        }
-      }
-    }
+    lastPruneTimeRef.current = pruneStaleTrailEntries(
+      now,
+      lastPruneTimeRef.current,
+      activeEnemyIds,
+      lastSpawnByEnemyId,
+      trailOffsetsByEnemyId,
+    );
 
     for (let listPos = 0; listPos < pool.activeListSize;) {
       const i = pool.activeList[listPos];

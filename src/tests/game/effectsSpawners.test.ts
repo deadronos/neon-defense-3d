@@ -262,7 +262,7 @@ describe('effect profiles and spawner helpers', () => {
     expect(reducedSplash.result.shockwaves).toHaveLength(1);
   });
 
-  it('is deterministic with an injected random source and falls back to Math.random otherwise', () => {
+  it('is deterministic from effect ids or an injected random source without Math.random', () => {
     const first = spawn('splash', { random: createDeterministicRng(7) });
     const second = spawn('splash', { random: createDeterministicRng(7) });
     const different = spawn('splash', { random: createDeterministicRng(8) });
@@ -277,18 +277,30 @@ describe('effect profiles and spawner helpers', () => {
       readVectors(different.pool, different.pool.velocity),
     );
 
+    const poolA = new ParticlePool(POOL_SIZE);
+    const poolB = new ParticlePool(POOL_SIZE);
+    const poolC = new ParticlePool(POOL_SIZE);
     const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
     try {
-      const pool = new ParticlePool(POOL_SIZE);
-      spawnEffectParticles(pool, {
-        kind: EffectKind.HpHit,
-        position: DEFAULT_POSITION,
-        effectId: 'fx-math-random',
-      });
-      expect(randomSpy).toHaveBeenCalled();
+      const spawnFor = (pool: ParticlePool, effectId: string) =>
+        spawnEffectParticles(pool, {
+          kind: EffectKind.Death,
+          position: DEFAULT_POSITION,
+          color: '#ff0055',
+          scale: 1,
+          effectId,
+        });
+      spawnFor(poolA, 'fx-seeded');
+      spawnFor(poolB, 'fx-seeded');
+      spawnFor(poolC, 'fx-other');
+      expect(randomSpy).not.toHaveBeenCalled();
     } finally {
       randomSpy.mockRestore();
     }
+
+    expect(readVectors(poolA, poolA.position)).toEqual(readVectors(poolB, poolB.position));
+    expect(readVectors(poolA, poolA.velocity)).toEqual(readVectors(poolB, poolB.velocity));
+    expect(readVectors(poolA, poolA.velocity)).not.toEqual(readVectors(poolC, poolC.velocity));
   });
 
   it('normalizes legacy and unknown effect kinds defensively', () => {

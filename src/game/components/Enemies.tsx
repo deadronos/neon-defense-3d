@@ -5,6 +5,7 @@ import type { EnemyEntity } from '../../types';
 import { lerp } from '../../utils/math';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { interpolateHeading } from '../render/enemyFacing';
+import { HEALTH_BAR_KEYS, HEALTH_BAR_LAYERS } from '../render/healthBars';
 import { createGroundDiscMaterial, createNeonMaterial } from '../render/neonMaterial';
 
 import { resolveGroundDiscAttenuation, updateGroundDisc } from './instancing/groundDiscs';
@@ -18,10 +19,8 @@ const FIN_COLOR_INTENSITY = 3.4;
 const GROUND_DISC_RADIUS_FACTOR = 1.9;
 
 const BODY_TYPES = ['Drone', 'Scout', 'Heavy', 'Titan'] as const;
-const BAR_KEYS = ['barTrack', 'barHp', 'barShield'] as const;
-const BAR_COLORS = ['#10162a', '#78ff97', '#63cdff'] as const;
-const ENEMY_MESH_KEYS = [...BODY_TYPES, ...BAR_KEYS, 'shield', 'ring', 'fin', 'groundDisc'];
-const COMPACT_KEYS = [...BODY_TYPES, ...BAR_KEYS];
+const ENEMY_MESH_KEYS = [...BODY_TYPES, ...HEALTH_BAR_KEYS, 'shield', 'ring', 'fin', 'groundDisc'];
+const COMPACT_KEYS = [...BODY_TYPES, ...HEALTH_BAR_KEYS];
 
 const resolveEnemyBaseColor = (enemy: EnemyEntity): string => {
   if (enemy.abilityActiveTimer > 0) return '#ffffff';
@@ -75,16 +74,16 @@ const writeHealthBars = (
   if (hp < 1 || enemy.maxShield > 0) {
     const width = Math.max(0.65, scale * 2);
     dummy.quaternion.copy(cameraQuaternion);
-    for (const key of BAR_KEYS) {
-      const mesh = meshes[key];
+    for (const layer of HEALTH_BAR_LAYERS) {
+      const mesh = meshes[layer.key];
       if (!mesh) continue;
-      const fill = key === 'barHp' ? hp : key === 'barShield' ? shield : 1;
+      const fill = layer.key === 'barHp' ? hp : layer.key === 'barShield' ? shield : 1;
       if (fill === 0) continue;
       dummy.position.set(px, py, pz);
       dummy.translateX((-width * (1 - fill)) / 2);
-      dummy.translateY(key === 'barShield' ? 0.12 : 0);
-      dummy.translateZ(key === 'barTrack' ? 0 : 0.01);
-      dummy.scale.set(width * fill, key === 'barTrack' ? 0.09 : 0.055, 1);
+      dummy.translateY(layer.key === 'barShield' ? 0.12 : 0);
+      dummy.translateZ(layer.key === 'barTrack' ? 0 : 0.01);
+      dummy.scale.set(width * fill, layer.key === 'barTrack' ? 0.09 : 0.055, 1);
       dummy.updateMatrix();
       mesh.setMatrixAt(mesh.count++, dummy.matrix);
     }
@@ -200,6 +199,35 @@ const updateEnemyShield = (
     shieldMesh.setMatrixAt(index, ZERO_MATRIX);
   }
 };
+
+interface HealthBarMeshesProps {
+  setMeshRef: (key: string) => (mesh: THREE.InstancedMesh | null) => void;
+}
+
+const HealthBarMeshes: React.FC<HealthBarMeshesProps> = ({ setMeshRef }) => (
+  <>
+    {HEALTH_BAR_LAYERS.map((layer) => (
+      <instancedMesh
+        key={layer.key}
+        ref={setMeshRef(layer.key)}
+        args={[undefined, undefined, 1000]}
+        frustumCulled={false}
+        renderOrder={layer.renderOrder}
+      >
+        <planeGeometry />
+        <meshBasicMaterial
+          color={layer.color}
+          toneMapped={false}
+          transparent={layer.transparent}
+          depthTest={layer.depthTest}
+          depthWrite={layer.depthWrite}
+          opacity={layer.opacity}
+          blending={layer.additive ? THREE.AdditiveBlending : THREE.NormalBlending}
+        />
+      </instancedMesh>
+    ))}
+  </>
+);
 
 export interface InstancedEnemiesProps {
   /** Quality-driven effect density in the [0, 1] range (defaults to full density). */
@@ -358,17 +386,7 @@ export const InstancedEnemies: React.FC<InstancedEnemiesProps> = ({ effectDensit
           <EnemyGeometry type={type} />
         </instancedMesh>
       ))}
-      {BAR_KEYS.map((key, index) => (
-        <instancedMesh
-          key={key}
-          ref={setMeshRef(key)}
-          args={[undefined, undefined, 1000]}
-          frustumCulled={false}
-        >
-          <planeGeometry />
-          <meshBasicMaterial color={BAR_COLORS[index]} toneMapped={false} />
-        </instancedMesh>
-      ))}
+      <HealthBarMeshes setMeshRef={setMeshRef} />
 
       <instancedMesh
         ref={setMeshRef('shield')}
