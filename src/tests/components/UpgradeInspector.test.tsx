@@ -8,7 +8,7 @@ import { useGame } from '../../game/gameContexts';
 import { GameProvider } from '../../game/GameState';
 import { createInitialRuntimeState, runtimeReducer } from '../../game/stores/runtimeReducer';
 import { calculateTowerRefundValue } from '../../game/utils';
-import { TowerType } from '../../types';
+import { TargetingMode, TowerType } from '../../types';
 
 vi.mock('../../game/audio/useAudio', () => ({
   useAudio: () => ({ playSFX: vi.fn() }),
@@ -195,6 +195,33 @@ describe('UpgradeInspector', () => {
       `Sell Unit (+$${refund})`,
     );
   });
+});
+
+it('shows the selected targeting mode badge with a First default', () => {
+  const onClose = vi.fn();
+  const { rerender } = render(
+    <UpgradeInspector
+      selectedTowerEntity={baseTower}
+      upgrades={{}}
+      money={100}
+      onClose={onClose}
+      onUpgrade={vi.fn()}
+      onSell={vi.fn()}
+    />,
+  );
+  expect(screen.getByTestId('targeting-mode')).toHaveTextContent('TARGET: FIRST');
+
+  rerender(
+    <UpgradeInspector
+      selectedTowerEntity={{ ...baseTower, targetingMode: TargetingMode.Strongest }}
+      upgrades={{}}
+      money={100}
+      onClose={onClose}
+      onUpgrade={vi.fn()}
+      onSell={vi.fn()}
+    />,
+  );
+  expect(screen.getByTestId('targeting-mode')).toHaveTextContent('TARGET: STRONGEST');
 });
 
 it.each([1, 2, 3, 4, 5])('matches the runtime upgrade charge at level %i', async (level) => {

@@ -7,6 +7,7 @@ import type { InstancedUpdaterOptions } from '../../game/components/instancing/u
 import { MUZZLE_SIGNATURES } from '../../game/components/instancing/weaponSignatures';
 import { TOWER_CONFIGS } from '../../game/config/towerConfigs';
 import type { EngineEnemy, EngineTower } from '../../game/engine/types';
+import { getSynergyColorComponents } from '../../game/render/synergyPalette';
 import { createInitialRenderState, syncRenderState } from '../../game/renderStateUtils';
 import { createInitialRuntimeState } from '../../game/stores/runtimeReducer';
 import { SynergyType, TowerType, type TowerEntity } from '../../types';
@@ -76,6 +77,13 @@ const makeMuzzleMesh = () =>
 const makeTurretMesh = () =>
   new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 4);
 
+const makeRingMesh = () =>
+  new THREE.InstancedMesh(
+    new THREE.TorusGeometry(0.7, 0.04, 4, 8),
+    new THREE.MeshBasicMaterial(),
+    4,
+  );
+
 const disposeMesh = (mesh: THREE.InstancedMesh) => {
   mesh.geometry.dispose();
   (mesh.material as THREE.Material).dispose();
@@ -128,6 +136,143 @@ it('updates the selected tower range when engine synergies are added or removed'
     baseRange * 1.2,
   );
   expect(drawRadius([])).toBeCloseTo(baseRange);
+});
+
+it('registers fixed tier and synergy batches and scales tier ring size and glow with level', () => {
+  render(<InstancedTowers />);
+  expect(mockState.options?.meshKeys).toEqual(expect.arrayContaining(['tierRing', 'synergyRing']));
+  expect(mockState.options?.compactKeys).not.toContain('tierRing');
+  expect(mockState.options?.compactKeys).not.toContain('synergyRing');
+
+  const tierRing = makeRingMesh();
+  const dummy = new THREE.Object3D();
+  const matrix = new THREE.Matrix4();
+  const color = new THREE.Color();
+  const context = {
+    time: 0,
+    delta: 0.016,
+    alpha: 0,
+    cameraQuaternion: new THREE.Quaternion(),
+    renderState,
+  };
+  const read = () => {
+    tierRing.getMatrixAt(0, matrix);
+    tierRing.getColorAt(0, color);
+    return {
+      scale: new THREE.Vector3().setFromMatrixScale(matrix).x,
+      positionY: new THREE.Vector3().setFromMatrixPosition(matrix).y,
+      colorSum: color.r + color.g + color.b,
+    };
+  };
+
+  try {
+    const base = makeTower({ id: 'tier-1', level: 1 });
+    mockState.options?.updateInstance(0, base, dummy, { tierRing }, context);
+    const level1 = read();
+
+    mockState.options?.updateInstance(
+      0,
+      { ...base, id: 'tier-4', level: 4 },
+      dummy,
+      { tierRing },
+      context,
+    );
+    const level4 = read();
+
+    expect(level1.scale).toBeGreaterThan(0);
+    expect(level4.scale).toBeGreaterThan(level1.scale);
+    expect(level4.positionY).toBeCloseTo(level1.positionY);
+    expect(level4.colorSum).toBeGreaterThan(level1.colorSum);
+  } finally {
+    disposeMesh(tierRing);
+  }
+});
+
+it('shows the shared synergy palette accent ring only for towers with active synergies', () => {
+  render(<InstancedTowers />);
+  const synergyRing = makeRingMesh();
+  const dummy = new THREE.Object3D();
+  const matrix = new THREE.Matrix4();
+  const color = new THREE.Color();
+  const context = {
+    time: 0.25,
+    delta: 0.016,
+    alpha: 0,
+    cameraQuaternion: new THREE.Quaternion(),
+    renderState,
+  };
+  const read = () => {
+    synergyRing.getMatrixAt(0, matrix);
+    synergyRing.getColorAt(0, color);
+    return {
+      scale: new THREE.Vector3().setFromMatrixScale(matrix).x,
+      color: color.clone(),
+    };
+  };
+
+  try {
+    const plain = makeTower({ id: 'plain' });
+    mockState.options?.updateInstance(0, plain, dummy, { synergyRing }, context);
+    expect(read().scale).toBe(0);
+
+    const synergized = makeTower({
+      id: 'linked',
+      activeSynergies: [{ type: SynergyType.TRIANGULATION, partnerId: 'partner' }],
+    });
+    mockState.options?.updateInstance(0, synergized, dummy, { synergyRing }, context);
+    const active = read();
+    expect(active.scale).toBeGreaterThan(0);
+    const [r, g, b] = getSynergyColorComponents(SynergyType.TRIANGULATION);
+    expect(active.color.r).toBeCloseTo(r, 4);
+    expect(active.color.g).toBeCloseTo(g, 4);
+    expect(active.color.b).toBeCloseTo(b, 4);
+  } finally {
+    disposeMesh(synergyRing);
+  }
+});
+
+it('holds tier and synergy accent rings static under reduced motion', () => {
+  mockState.reducedMotion = true;
+  render(<InstancedTowers />);
+  const ring = makeRingMesh();
+  const synergyRing = makeRingMesh();
+  const dummy = new THREE.Object3D();
+  const matrix = new THREE.Matrix4();
+  const context = {
+    time: 0.1,
+    delta: 0.016,
+    alpha: 0,
+    cameraQuaternion: new THREE.Quaternion(),
+    renderState,
+  };
+  const tower = makeTower({
+    id: 'reduced',
+    level: 3,
+    activeSynergies: [{ type: SynergyType.SHATTER, partnerId: 'partner' }],
+  });
+  const scaleOf = (mesh: THREE.InstancedMesh) => {
+    mesh.getMatrixAt(0, matrix);
+    return new THREE.Vector3().setFromMatrixScale(matrix).x;
+  };
+
+  try {
+    mockState.options?.updateInstance(0, tower, dummy, { ring, synergyRing }, context);
+    const firstRing = scaleOf(ring);
+    const firstSynergy = scaleOf(synergyRing);
+    mockState.options?.updateInstance(
+      0,
+      tower,
+      dummy,
+      { ring, synergyRing },
+      { ...context, time: 2.75 },
+    );
+    expect(scaleOf(ring)).toBeCloseTo(firstRing);
+    expect(scaleOf(synergyRing)).toBeCloseTo(firstSynergy);
+    expect(firstSynergy).toBeGreaterThan(0);
+  } finally {
+    disposeMesh(ring);
+    disposeMesh(synergyRing);
+  }
 });
 
 it('activates an oriented muzzle flash on fire, decays it to zero, and resets when idle', () => {

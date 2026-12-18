@@ -4,6 +4,7 @@ import { SynergyType, UpgradeType } from '../types';
 import { TOWER_CONFIGS } from './config/towerConfigs';
 import { getMetaBonuses } from './metaProgression';
 import type { MetaUpgradeLevels } from './metaProgression';
+import { calculateSynergies } from './synergies';
 
 export const MAX_RESEARCH_LEVEL = 10;
 export const getResearchCost = (level: number) => 1 + (level * (level + 1)) / 2;
@@ -29,6 +30,50 @@ export const calculateTowerTotalInvestment = (type: TowerType, level: number) =>
 
 export const calculateTowerRefundValue = (type: TowerType, level: number) =>
   Math.floor(calculateTowerTotalInvestment(type, level) * SELL_REFUND_RATE);
+
+export interface PlacementPreviewTower {
+  readonly id: string;
+  readonly type: string;
+  readonly gridPosition: readonly [number, number];
+}
+
+const PREVIEW_TOWER_ID = '__placement_preview__';
+
+const resolvePreviewTowerId = (towers: readonly PlacementPreviewTower[]): string => {
+  let id = PREVIEW_TOWER_ID;
+  let suffix = 0;
+  while (towers.some((tower) => tower.id === id)) {
+    suffix += 1;
+    id = `${PREVIEW_TOWER_ID}_${suffix}`;
+  }
+  return id;
+};
+
+/**
+ * Calculates the effective stats a level-1 tower would have if placed at the
+ * candidate grid cell, including prospective adjacencies and global bonuses.
+ */
+export const getPlacementPreviewStats = (
+  type: TowerType,
+  x: number,
+  z: number,
+  towers: readonly PlacementPreviewTower[],
+  upgrades?: UpgradeLevels,
+  metaUpgrades?: MetaUpgradeLevels,
+) => {
+  const candidateId = resolvePreviewTowerId(towers);
+  const candidate: PlacementPreviewTower = {
+    id: candidateId,
+    type,
+    gridPosition: [x, z],
+  };
+  const synergies = calculateSynergies([...towers, candidate]);
+  return getTowerStats(type, 1, {
+    upgrades,
+    metaUpgrades,
+    activeSynergies: synergies.get(candidateId) ?? [],
+  });
+};
 
 /**
  * Calculates the statistics for a tower based on its type and current level.

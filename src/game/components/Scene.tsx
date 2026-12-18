@@ -26,6 +26,7 @@ import { World } from './World';
 export const SceneContent = () => {
   const { removeEffect } = useGameCallbacks();
   const graphicsQuality = useUiSelector((state) => state.ui.graphicsQuality);
+  const selectedEntityId = useUiSelector((state) => state.ui.selectedEntityId);
   const reducedMotion = usePrefersReducedMotion();
   const adaptiveTier = useAdaptiveQualityStore((state) => state.tier);
   const qualityProfile = React.useMemo(
@@ -51,7 +52,7 @@ export const SceneContent = () => {
       <World />
 
       <group position={[offsetX, 0, offsetZ]}>
-        <SynergyLinks />
+        <SynergyLinks selectedEntityId={selectedEntityId} />
         <InstancedTowers effectDensity={qualityProfile.particleDensity} />
         {qualityProfile.enableTrails ? <InstancedTrails /> : null}
         <InstancedEnemies effectDensity={qualityProfile.particleDensity} />

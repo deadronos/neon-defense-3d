@@ -189,7 +189,7 @@ describe('ground disc instanced setup', () => {
 
   it('registers a fixed groundDisc batch under towers, anchored to the ground', () => {
     const { container, rerender, unmount } = render(<InstancedTowers effectDensity={1} />);
-    expect(container.querySelectorAll('instancedmesh')).toHaveLength(10);
+    expect(container.querySelectorAll('instancedmesh')).toHaveLength(12);
     expect(mockState.towerOptions?.meshKeys).toContain('groundDisc');
     expect(mockState.towerOptions?.compactKeys).not.toContain('groundDisc');
 

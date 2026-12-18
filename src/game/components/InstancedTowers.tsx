@@ -10,6 +10,7 @@ import type { GameUiContextProps } from '../contextTypes';
 import { useGameUi, useRenderState } from '../gameContexts';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { createGroundDiscMaterial, createNeonMaterial } from '../render/neonMaterial';
+import { resolveSynergyAccent } from '../render/synergyPalette';
 import type { RenderState } from '../renderStateUtils';
 import { getTowerStats } from '../utils';
 
@@ -24,11 +25,27 @@ import {
 } from './instancing/weaponSignatures';
 
 const TURRET_TYPES = Object.values(TowerType);
-const TOWER_MESH_KEYS = ['base', ...TURRET_TYPES, 'ring', 'range', 'muzzle', 'groundDisc'];
+const TOWER_MESH_KEYS = [
+  'base',
+  ...TURRET_TYPES,
+  'ring',
+  'tierRing',
+  'synergyRing',
+  'range',
+  'muzzle',
+  'groundDisc',
+];
 const FIRE_PULSE_DECAY_RATE = 5.0;
 const TURRET_CENTER_Y = 0.8;
 const TOWER_GROUND_OFFSET_Y = 0.5;
 const GROUND_DISC_BASE_RADIUS = 1.25;
+const TIER_RING_Y_OFFSET = -0.3;
+const TIER_RING_BASE_SCALE = 0.92;
+const TIER_RING_LEVEL_SCALE = 0.07;
+const TIER_RING_BASE_BRIGHTNESS = 1.05;
+const TIER_RING_LEVEL_BRIGHTNESS = 0.18;
+const SYNERGY_RING_Y_OFFSET = -0.36;
+const SYNERGY_RING_LEVEL_SCALE = 0.04;
 
 const getCachedColor = (cache: Map<string, THREE.Color>, colorStr: string): THREE.Color => {
   let color = cache.get(colorStr);
@@ -76,19 +93,82 @@ const updateTowerRing = (
   pulseStrength: number,
 ) => {
   if (ringMesh == null) return;
+  const level = Math.max(1, tower.level);
+  const levelScale = 1 + (level - 1) * 0.06;
   dummy.position.set(tower.position[0], tower.position[1], tower.position[2]);
   dummy.position.y += TURRET_CENTER_Y;
 
-  dummy.rotation.set(Math.sin(time + index) * 0.2, time, 0);
-  const ringPulse = reducedMotion ? 1 : 1 + firePulse * 0.45 * pulseStrength;
-  const ringScale = (1.0 + Math.sin(time * 2 + index) * 0.1) * ringPulse;
-  dummy.scale.set(ringScale, ringScale, ringScale);
+  if (reducedMotion) {
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(levelScale, levelScale, levelScale);
+  } else {
+    dummy.rotation.set(Math.sin(time + index) * 0.2, time, 0);
+    const ringPulse = 1 + firePulse * 0.45 * pulseStrength;
+    const ringScale = (1.0 + Math.sin(time * 2 + index) * 0.1) * ringPulse * levelScale;
+    dummy.scale.set(ringScale, ringScale, ringScale);
+  }
 
   dummy.updateMatrix();
   ringMesh.setMatrixAt(index, dummy.matrix);
 
-  TEMP_COLOR.copy(colorObj).multiplyScalar(0.8 + firePulse * 2.5 * pulseStrength);
+  const levelGlow = 0.75 + (level - 1) * 0.12;
+  TEMP_COLOR.copy(colorObj).multiplyScalar(levelGlow + firePulse * 2.5 * pulseStrength);
   ringMesh.setColorAt(index, TEMP_COLOR);
+};
+
+const updateTowerTierRing = (
+  index: number,
+  tower: TowerEntity,
+  dummy: THREE.Object3D,
+  tierRingMesh: THREE.InstancedMesh | undefined,
+  colorObj: THREE.Color,
+) => {
+  if (tierRingMesh == null) return;
+  const level = Math.max(1, tower.level);
+  const scale = TIER_RING_BASE_SCALE + (level - 1) * TIER_RING_LEVEL_SCALE;
+  dummy.position.set(tower.position[0], tower.position[1] + TIER_RING_Y_OFFSET, tower.position[2]);
+  dummy.rotation.set(Math.PI / 2, 0, 0);
+  dummy.scale.set(scale, scale, scale);
+  dummy.updateMatrix();
+  tierRingMesh.setMatrixAt(index, dummy.matrix);
+
+  TEMP_COLOR.copy(colorObj).multiplyScalar(
+    TIER_RING_BASE_BRIGHTNESS + (level - 1) * TIER_RING_LEVEL_BRIGHTNESS,
+  );
+  tierRingMesh.setColorAt(index, TEMP_COLOR);
+};
+
+const updateTowerSynergyRing = (
+  index: number,
+  tower: TowerEntity,
+  dummy: THREE.Object3D,
+  synergyRingMesh: THREE.InstancedMesh | undefined,
+  colorCache: Map<string, THREE.Color>,
+  time: number,
+  reducedMotion: boolean,
+) => {
+  if (synergyRingMesh == null) return;
+  const accent = resolveSynergyAccent(tower.activeSynergies);
+  if (!accent) {
+    synergyRingMesh.setMatrixAt(index, ZERO_MATRIX);
+    return;
+  }
+
+  const level = Math.max(1, tower.level);
+  const pulse = reducedMotion ? 1 : 1 + Math.sin(time * 3 + index * 0.9) * 0.06;
+  const scale = (1 + (level - 1) * SYNERGY_RING_LEVEL_SCALE) * pulse;
+  dummy.position.set(
+    tower.position[0],
+    tower.position[1] + SYNERGY_RING_Y_OFFSET,
+    tower.position[2],
+  );
+  dummy.rotation.set(Math.PI / 2, 0, 0);
+  dummy.scale.set(scale, scale, scale);
+  dummy.updateMatrix();
+  synergyRingMesh.setMatrixAt(index, dummy.matrix);
+
+  TEMP_COLOR.copy(getCachedColor(colorCache, accent.hex)).multiplyScalar(accent.intensity);
+  synergyRingMesh.setColorAt(index, TEMP_COLOR);
 };
 
 const advanceTowerPulse = (
@@ -302,6 +382,18 @@ export const InstancedTowers: React.FC<InstancedTowersProps> = ({ effectDensity 
         pulseStrength,
       );
 
+      // Tier and synergy accents
+      updateTowerTierRing(i, tower, dummy, meshes.tierRing, colorObj);
+      updateTowerSynergyRing(
+        i,
+        tower,
+        dummy,
+        meshes.synergyRing,
+        colorCache.current,
+        time,
+        reducedMotion,
+      );
+
       // Range
       updateTowerRange(i, tower, dummy, meshes.range, selectedEntityId, gameState);
 
@@ -377,6 +469,26 @@ export const InstancedTowers: React.FC<InstancedTowersProps> = ({ effectDensity 
         frustumCulled={false}
       >
         <torusGeometry args={[0.6, 0.05, 8, 32]} />
+      </instancedMesh>
+
+      <instancedMesh
+        ref={setMeshRef('tierRing')}
+        args={[undefined, undefined, 100]}
+        material={materials.solid}
+        raycast={() => null}
+        frustumCulled={false}
+      >
+        <torusGeometry args={[0.72, 0.04, 8, 32]} />
+      </instancedMesh>
+
+      <instancedMesh
+        ref={setMeshRef('synergyRing')}
+        args={[undefined, undefined, 100]}
+        material={materials.glow}
+        raycast={() => null}
+        frustumCulled={false}
+      >
+        <torusGeometry args={[0.9, 0.035, 8, 40]} />
       </instancedMesh>
 
       <instancedMesh
