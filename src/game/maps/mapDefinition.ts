@@ -1,4 +1,5 @@
-import { TileType } from '../../types';
+import { TileModifierType, TileType } from '../../types';
+import type { TileModifier } from '../../types';
 
 import { MAP_LAYOUTS, TILE_SIZE } from './mapLayouts';
 
@@ -98,7 +99,18 @@ export const createMapDefinitionFromLayout = (params: CreateMapDefinitionParams)
 };
 
 const CLASSIC_MAP_META = [
-  { id: 'classic-1', name: 'Sector 01', themeId: 'synthwave-sunset' },
+  {
+    id: 'classic-1',
+    name: 'Sector 01',
+    themeId: 'synthwave-sunset',
+    modifiers: [
+      { x: 2, z: 2, type: TileModifierType.Energized },
+      { x: 4, z: 2, type: TileModifierType.HighGround },
+      { x: 5, z: 4, type: TileModifierType.PowerNode },
+      { x: 5, z: 3, type: TileModifierType.Hazard },
+      { x: 7, z: 5, type: TileModifierType.Hazard },
+    ] satisfies TileModifier[],
+  },
   { id: 'classic-2', name: 'Sector 02', themeId: 'ion-reef' },
   { id: 'classic-3', name: 'Sector 03', themeId: 'crimson-grid' },
 ] as const;
@@ -117,5 +129,6 @@ export const CLASSIC_MAPS: MapDefinition[] = MAP_LAYOUTS.map((layout, index) => 
     name: meta.name,
     layout,
     themeId: meta.themeId,
+    modifiers: 'modifiers' in meta ? meta.modifiers : undefined,
   });
 });

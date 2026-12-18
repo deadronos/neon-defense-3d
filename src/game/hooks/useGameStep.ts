@@ -115,6 +115,7 @@ export const useGameStep = ({
           metaUpgrades: ui.metaProgression.upgrades,
           roguePhase: ui.gameMode === 'ROGUELITE' ? ui.roguePhase : undefined,
           runSeed: ui.runSeed,
+          tileModifiers: activeMap.modifiers,
         },
         engineCacheRef.current,
       );

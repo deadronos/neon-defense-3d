@@ -111,10 +111,11 @@ describe('MapDefinition and CLASSIC_MAPS', () => {
       expect(def.height).toBe(DEFAULT_MAP_HEIGHT);
       expect(def.spawns).toHaveLength(1);
       expect(def.bases).toHaveLength(1);
-      expect(def.modifiers).toEqual([]);
+      expect(Array.isArray(def.modifiers)).toBe(true);
       expect(def.id.length).toBeGreaterThan(0);
       expect(def.name.length).toBeGreaterThan(0);
     }
+    expect((CLASSIC_MAPS[0].modifiers ?? []).length).toBeGreaterThan(0);
   });
 
   it('computes layout dimensions and centering offsets for arbitrary sizes', () => {

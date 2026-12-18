@@ -2,6 +2,8 @@ import { ProjectileBehavior } from '../../types';
 import type { TargetingMode, TowerType } from '../../types';
 import { TOWER_CONFIGS } from '../config/towerConfigs';
 import { DEFAULT_MAP_HEIGHT, DEFAULT_MAP_WIDTH } from '../maps/mapDefinition';
+import type { TileModifierEntry } from '../maps/mapDefinition';
+import { getTileModifierAt } from '../maps/modifiers';
 import { getTowerStats } from '../utils';
 
 import { resetEnemyPositionsCache } from './cacheUtils';
@@ -30,6 +32,7 @@ export interface StepTowersOptions {
   mapWidth?: number;
   mapHeight?: number;
   routes?: readonly (readonly EngineVector2[])[];
+  tileModifiers?: readonly TileModifierEntry[];
 }
 
 interface TargetSelection {
@@ -371,6 +374,7 @@ interface SingleTowerStepContext {
   routes?: readonly (readonly EngineVector2[])[];
   upgrades: EngineTickContext['upgrades'];
   metaUpgrades: EngineTickContext['metaUpgrades'];
+  tileModifiers?: readonly TileModifierEntry[];
   enemyPositions: Map<string, EngineMutableVector3> | undefined;
   scratchEnemyPos: EngineMutableVector3;
   targetPositionPool: EngineMutableVector3[] | undefined;
@@ -391,10 +395,16 @@ const stepSingleTower = (
   const { deltaMs, tileSize, spatialGrid, nextProjectileCounter } = params;
   const mode = tower.targetingMode ?? 'first';
   const modeChanged = tower.lastTargetingMode !== undefined && tower.lastTargetingMode !== mode;
+  const tileModifier = getTileModifierAt(
+    params.tileModifiers,
+    tower.gridPosition[0],
+    tower.gridPosition[1],
+  );
   const stats = getTowerStats(tower.type, tower.level, {
     activeSynergies: tower.activeSynergies,
     upgrades: params.upgrades,
     metaUpgrades: params.metaUpgrades,
+    tileModifier,
   });
   const cooldownMs = stats.cooldown * 1000;
   const rawCooldown = tower.cooldownRemainingMs;
@@ -512,6 +522,7 @@ export const stepTowers = (
     routes: options.routes,
     upgrades: context.upgrades,
     metaUpgrades: context.metaUpgrades,
+    tileModifiers: options.tileModifiers,
     enemyPositions,
     scratchEnemyPos,
     targetPositionPool,

@@ -23,6 +23,8 @@ import {
   updateTerrainShaderUniforms,
 } from '../render/tileShaders';
 
+import { TileModifierMarkers } from './TileModifierMarkers';
+
 type Tile = { x: number; z: number; type: TileType };
 
 const PATH_PROGRESS_ATTRIBUTE = 'aPathProgress';
@@ -35,7 +37,7 @@ const TILE_ROTATION = new THREE.Euler(-Math.PI / 2, 0, 0);
 
 // eslint-disable-next-line max-lines-per-function
 export const World = React.memo(() => {
-  const { mapGrid, currentMapIndex } = useWorld();
+  const { mapGrid, currentMapIndex, tileModifiers } = useWorld();
 
   const grassMeshRef = useRef<THREE.InstancedMesh>(null);
   const pathMeshRef = useRef<THREE.InstancedMesh>(null);
@@ -264,6 +266,7 @@ export const World = React.memo(() => {
         ))}
       </group>
       <lineSegments position={[0, 0.02, 0]} geometry={gridGeometry} material={gridMaterial} />
+      <TileModifierMarkers modifiers={tileModifiers} reducedMotion={reducedMotion} />
     </group>
   );
 });

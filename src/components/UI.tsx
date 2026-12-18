@@ -6,6 +6,7 @@ import { MAX_LIVES } from '../game/engine/uiReducer';
 import { getWavePreview } from '../game/engine/waveDirector';
 import { useGameUi } from '../game/gameContexts';
 import { getMetaBonuses } from '../game/metaProgression';
+import { resolveActiveMap } from '../game/runtimeSync';
 import { TowerType } from '../types';
 
 import { ResearchLabModal } from './ResearchLabModal';
@@ -333,6 +334,12 @@ export const UI = () => {
             selectedTowerEntity={selectedTowerEntity}
             upgrades={gameState.upgrades}
             metaUpgrades={metaUpgrades}
+            tileModifiers={
+              resolveActiveMap({
+                currentMapIndex: gameState.currentMapIndex,
+                customMapLayout: gameState.customMapLayout,
+              }).modifiers
+            }
             money={gameState.money}
             onClose={() => setSelectedEntityId(null)}
             onUpgrade={upgradeTower}

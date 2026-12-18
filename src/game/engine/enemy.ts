@@ -1,5 +1,7 @@
 import { gridKey } from '../../utils/gridKey';
 import { getEnemyTypeConfig } from '../config/enemyConfigs';
+import type { TileModifierEntry } from '../maps/mapDefinition';
+import { getEnemyTileModifierEffects } from '../maps/modifiers';
 import {
   buildWalkableRoutes,
   canBlockTileWithoutBlockingRoutes,
@@ -24,6 +26,7 @@ import type {
 export interface StepEnemiesOptions {
   tileSize?: number;
   routes?: readonly (readonly EngineVector2[])[];
+  tileModifiers?: readonly TileModifierEntry[];
 }
 
 export interface RerouteEnemiesResult {
@@ -233,6 +236,8 @@ export const stepEnemies = (
   const tileSize = options.tileSize ?? DEFAULT_TILE_SIZE;
   const deltaSeconds = context.deltaMs / 1000;
   const routes = options.routes;
+  const tileModifiers = options.tileModifiers;
+  const hasTileModifiers = tileModifiers !== undefined && tileModifiers.length > 0;
   const isSingleRoute = !routes || routes.length <= 1;
 
   const events: EngineEvents = { immediate: [], deferred: [] };
@@ -248,6 +253,14 @@ export const stepEnemies = (
   for (const enemy of state.enemies) {
     const status = applyEnemyStatusAndAbility(enemy, deltaSeconds);
     const enemyPath = resolveEnemyRoute(enemy, pathWaypoints, routes);
+    let tileSpeedMultiplier = 1;
+    let hazardDamagePerSec = 0;
+    if (hasTileModifiers && enemyPath.length > 0) {
+      const tile = enemyPath[Math.min(Math.max(0, enemy.pathIndex), enemyPath.length - 1)];
+      const tileEffects = getEnemyTileModifierEffects(tileModifiers, tile[0], tile[1]);
+      tileSpeedMultiplier = tileEffects.speedMultiplier;
+      hazardDamagePerSec = tileEffects.damagePerSec;
+    }
     const segmentLengths =
       isSingleRoute && enemyPath === singlePath ? singleSegmentLengths : undefined;
     const movement = advanceAlongPath({
@@ -256,7 +269,7 @@ export const stepEnemies = (
       tileSize,
       pathIndex: enemy.pathIndex,
       progress: enemy.progress,
-      distance: status.speed * deltaSeconds,
+      distance: status.speed * tileSpeedMultiplier * deltaSeconds,
     });
 
     if (movement.leaked) {
@@ -268,9 +281,15 @@ export const stepEnemies = (
     }
 
     const regen = applyShieldRegeneration(enemy, deltaSeconds);
+    // Hazard chip damage is clamped to >= 1 HP so kill/bounty accounting stays owned by projectiles.
+    const nextHp =
+      hazardDamagePerSec > 0 && enemy.hp > 1
+        ? Math.max(1, enemy.hp - hazardDamagePerSec * deltaSeconds)
+        : enemy.hp;
 
     nextEnemies.push({
       ...enemy,
+      hp: nextHp,
       pathIndex: movement.pathIndex,
       progress: movement.progress,
       frozen: status.frozen,

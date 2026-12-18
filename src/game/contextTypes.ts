@@ -15,6 +15,7 @@ import type {
   WaveState,
 } from '../types';
 
+import type { TileModifierEntry } from './maps/mapDefinition';
 import type { MetaUpgradeId, MetaUpgradeLevels } from './metaProgression';
 import type { SaveV1 } from './persistence';
 import type { RenderState } from './renderStateUtils';
@@ -84,6 +85,7 @@ export interface WorldContextProps {
   metaUpgrades?: MetaUpgradeLevels;
   mapGrid: TileType[][];
   currentMapIndex: number;
+  tileModifiers?: readonly TileModifierEntry[];
   placeTower: (x: number, z: number, type: TowerType) => void;
   isValidPlacement: (x: number, z: number) => boolean;
   selectedTower: TowerType | null;

@@ -18,6 +18,7 @@ import { useGameMap } from './hooks/useDerivedEntities';
 import { useGameActions } from './hooks/useGameActions';
 import { useGameStep } from './hooks/useGameStep';
 import { useGameStores } from './hooks/useGameStores';
+import { resolveActiveMap } from './runtimeSync';
 import { toTowerEntity } from './transforms';
 
 // eslint-disable-next-line max-lines-per-function
@@ -193,11 +194,21 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 
   const renderStateValue = useMemo(() => buildRenderStateValue(renderStateRef), [renderStateRef]);
 
+  const activeMap = useMemo(
+    () =>
+      resolveActiveMap({
+        currentMapIndex: ui.currentMapIndex,
+        customMapLayout: ui.customMapLayout,
+      }),
+    [ui.currentMapIndex, ui.customMapLayout],
+  );
+
   const worldValue = useMemo(
     () =>
       buildWorldValue({
         mapGrid,
         currentMapIndex: ui.currentMapIndex,
+        tileModifiers: activeMap.modifiers,
         placeTower,
         isValidPlacement,
         upgrades: ui.upgrades,
@@ -210,6 +221,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
     [
       mapGrid,
       ui.currentMapIndex,
+      activeMap.modifiers,
       placeTower,
       isValidPlacement,
       ui.upgrades,

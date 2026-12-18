@@ -2,29 +2,33 @@ import React from 'react';
 
 import type { MetaUpgradeLevels } from '../../../game/metaProgression';
 import { getTowerStats } from '../../../game/utils';
-import type { TowerEntity, UpgradeLevels } from '../../../types';
+import type { TileModifier, TowerEntity, UpgradeLevels } from '../../../types';
 
 interface InspectorStatsProps {
   selectedTowerEntity: TowerEntity;
   upgrades: UpgradeLevels;
   metaUpgrades?: MetaUpgradeLevels;
+  tileModifier?: TileModifier;
 }
 
 export const InspectorStats: React.FC<InspectorStatsProps> = ({
   selectedTowerEntity,
   upgrades,
   metaUpgrades,
+  tileModifier,
 }) => {
   const activeSynergies = selectedTowerEntity.activeSynergies ?? [];
   const current = getTowerStats(selectedTowerEntity.type, selectedTowerEntity.level, {
     upgrades,
     metaUpgrades,
     activeSynergies,
+    tileModifier,
   });
   const next = getTowerStats(selectedTowerEntity.type, selectedTowerEntity.level + 1, {
     upgrades,
     metaUpgrades,
     activeSynergies,
+    tileModifier,
   });
 
   const fireRateDelta = 1 / next.cooldown - 1 / current.cooldown;

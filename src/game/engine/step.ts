@@ -1,4 +1,5 @@
 import type { UpgradeLevels } from '../../types';
+import type { TileModifierEntry } from '../maps/mapDefinition';
 import type { MetaUpgradeLevels } from '../metaProgression';
 
 import { stepEnemies } from './enemy';
@@ -62,6 +63,7 @@ export interface StepEngineOptions {
   upgrades?: UpgradeLevels;
   metaUpgrades?: MetaUpgradeLevels;
   routes?: readonly (readonly EngineVector2[])[];
+  tileModifiers?: readonly TileModifierEntry[];
 }
 
 export const stepEngine = (
@@ -90,11 +92,12 @@ export const stepEngine = (
   let workingState = applyEnginePatch(state, waveResult.patch);
   let patch: EnginePatch = mergePatch({}, waveResult.patch);
 
+  const tileModifiers = options.tileModifiers;
   const enemyResult = stepEnemies(
     workingState,
     pathWaypoints,
     context,
-    { tileSize, routes },
+    { tileSize, routes, tileModifiers },
     cache,
   );
   workingState = applyEnginePatch(workingState, enemyResult.patch);
@@ -104,7 +107,13 @@ export const stepEngine = (
     workingState,
     pathWaypoints,
     context,
-    { tileSize, mapWidth: options.mapWidth, mapHeight: options.mapHeight, routes },
+    {
+      tileSize,
+      mapWidth: options.mapWidth,
+      mapHeight: options.mapHeight,
+      routes,
+      tileModifiers,
+    },
     cache,
   );
   workingState = applyEnginePatch(workingState, towerResult.patch);
