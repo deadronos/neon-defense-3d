@@ -32,6 +32,9 @@ const PROJECTILE_SPAWN_OFFSET_Y = 1.5;
 /** Default projectile speed in world units per second. */
 const PROJECTILE_SPEED = 20;
 
+/** Tolerance for IEEE-754 fixed-step subtraction (e.g. 60Hz ticks summing to cooldownMs). */
+const COOLDOWN_EPSILON_MS = 1e-6;
+
 const getTowerColor = (type: TowerType): string => TOWER_CONFIGS[type].color;
 const allocTargetPosition = (
   pool: EngineMutableVector3[] | undefined,
@@ -108,8 +111,19 @@ export const stepTowers = (
       metaUpgrades: context.metaUpgrades,
     });
     const cooldownMs = stats.cooldown * 1000;
+    const rawCooldown = tower.cooldownRemainingMs;
+    const prevCooldown =
+      rawCooldown !== undefined && Number.isFinite(rawCooldown) ? rawCooldown : 0;
+    const deltaMs = Math.max(0, context.deltaMs);
+    const remaining = prevCooldown > 0 ? prevCooldown - deltaMs : 0;
 
-    if (context.nowMs - tower.lastFired < cooldownMs) continue;
+    if (remaining > COOLDOWN_EPSILON_MS) {
+      if (rawCooldown !== remaining) {
+        nextTowers ??= state.towers.slice();
+        nextTowers[index] = { ...tower, cooldownRemainingMs: remaining };
+      }
+      continue;
+    }
 
     const towerPos = selectTowerWorldPosition(tower, tileSize);
     const rangeSquared = stats.range * stats.range;
@@ -158,9 +172,13 @@ export const stepTowers = (
     }
 
     if (!targetId) {
-      if (tower.targetId !== undefined) {
+      if (tower.targetId !== undefined || (rawCooldown !== undefined && rawCooldown !== 0)) {
         nextTowers ??= state.towers.slice();
-        nextTowers[index] = { ...tower, targetId: undefined };
+        nextTowers[index] = {
+          ...tower,
+          targetId: undefined,
+          ...(rawCooldown !== undefined && { cooldownRemainingMs: 0 }),
+        };
       }
       continue;
     }
@@ -192,9 +210,14 @@ export const stepTowers = (
 
     events.immediate.push({ type: 'ProjectileFired', projectileId, towerId: tower.id });
 
-    const cyclesElapsed = Math.max(1, Math.floor((context.nowMs - tower.lastFired) / cooldownMs));
-    const nextLastFired = tower.lastFired + cyclesElapsed * cooldownMs;
-    const nextTower: EngineTower = { ...tower, lastFired: nextLastFired, targetId };
+    const carry = remaining < -COOLDOWN_EPSILON_MS ? remaining : 0;
+    const nextCooldownRemainingMs = Math.max(0, cooldownMs + carry);
+    const nextTower: EngineTower = {
+      ...tower,
+      lastFired: context.nowMs,
+      cooldownRemainingMs: nextCooldownRemainingMs,
+      targetId,
+    };
     nextTowers ??= state.towers.slice();
     nextTowers[index] = nextTower;
   }

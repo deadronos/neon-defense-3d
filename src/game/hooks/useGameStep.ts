@@ -7,7 +7,11 @@ import { stepEngine } from '../engine/step';
 import type { EngineCache } from '../engine/step';
 import { processTickEvents } from '../engine/tickEvents';
 import type { EngineVector2 } from '../engine/types';
-import { createInitialKillStreakState, updateKillStreak } from '../killStreak';
+import {
+  KILL_STREAK_WINDOW_SECONDS,
+  createInitialKillStreakState,
+  updateKillStreak,
+} from '../killStreak';
 import { TILE_SIZE } from '../maps/mapLayouts';
 import { getMetaBonuses } from '../metaProgression';
 import { calculateGreedMultiplier } from '../progression';
@@ -89,6 +93,10 @@ export const useGameStep = ({
         ui.upgrades[UpgradeType.GLOBAL_GREED] ?? 0,
         metaBonuses.economyMultiplierBonus,
       );
+      const runKey = `${ui.runSeed}:${ui.sessionNonce}`;
+      if (rngRef.current?.key !== runKey) {
+        killStreakRef.current = createInitialKillStreakState();
+      }
       const rng = resolveRunRng(rngRef, ui.runSeed, ui.sessionNonce);
 
       const result = stepEngine(
@@ -112,16 +120,19 @@ export const useGameStep = ({
         tileSize: TILE_SIZE,
       });
 
+      let kills = 0;
+
       // Process engine events for Audio and kill streaks
       if (result.events.immediate.length > 0 || result.events.deferred.length > 0) {
         const allEvents = [...result.events.immediate, ...result.events.deferred];
         enqueueFeedbackCues(renderStateRef.current, collectFeedbackCues(allEvents));
-        const { sfx, kills } = processTickEvents(
+        const processed = processTickEvents(
           result.state,
           allEvents,
           engineCacheRef.current.enemyPositions,
         );
-        for (const cue of sfx) {
+        kills = processed.kills;
+        for (const cue of processed.sfx) {
           playSFX(cue.id, cue.options);
         }
 
@@ -140,6 +151,13 @@ export const useGameStep = ({
               },
             });
           }
+        }
+      }
+
+      if (kills === 0 && killStreakRef.current.count > 0) {
+        const elapsed = nowSeconds - killStreakRef.current.lastTime;
+        if (elapsed < 0 || elapsed >= KILL_STREAK_WINDOW_SECONDS) {
+          killStreakRef.current = createInitialKillStreakState();
         }
       }
 

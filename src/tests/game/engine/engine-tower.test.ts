@@ -74,10 +74,11 @@ describe('engine stepTowers', () => {
 
     expect(result.patch.towers).toHaveLength(1);
     expect(result.patch.towers?.[0]?.targetId).toBe('enemy-1');
-    expect(result.patch.towers?.[0]?.lastFired).toBe(basicCooldownMs);
+    expect(result.patch.towers?.[0]?.lastFired).toBe(basicCooldownMs + 1);
+    expect(result.patch.towers?.[0]?.cooldownRemainingMs).toBe(basicCooldownMs);
   });
 
-  it('preserves cooldown remainder after a long idle gap without burst firing', () => {
+  it('fires once without burst firing after a large delta tick', () => {
     const state = setupTowerTest(
       [
         {
@@ -86,6 +87,7 @@ describe('engine stepTowers', () => {
           level: 1,
           gridPosition: [0, 0] as [number, number],
           lastFired: 0,
+          cooldownRemainingMs: 100,
         },
       ],
       [
@@ -104,14 +106,16 @@ describe('engine stepTowers', () => {
     const result = stepTowers(
       state,
       path,
-      { deltaMs: 16, nowMs: 5000, rng: () => 0.5 },
+      { deltaMs: 5000, nowMs: 5000, rng: () => 0.5 },
       { tileSize: 2 },
     );
 
-    expect(result.patch.towers?.[0]?.lastFired).toBe(4800);
+    expect(result.patch.projectiles).toHaveLength(1);
+    expect(result.patch.towers?.[0]?.lastFired).toBe(5000);
+    expect(result.patch.towers?.[0]?.cooldownRemainingMs).toBe(0);
   });
 
-  it('does not fire when the tower is on cooldown', () => {
+  it('does not fire when the tower is on cooldown and decrements cooldownRemainingMs', () => {
     const state = setupTowerTest(
       [
         {
@@ -120,6 +124,7 @@ describe('engine stepTowers', () => {
           level: 1,
           gridPosition: [0, 0] as [number, number],
           lastFired: 0,
+          cooldownRemainingMs: basicCooldownMs,
         },
       ],
       [
@@ -138,12 +143,12 @@ describe('engine stepTowers', () => {
     const result = stepTowers(
       state,
       path,
-      { deltaMs: 16, nowMs: 0, rng: () => 0.5 },
+      { deltaMs: 16, nowMs: 10_000, rng: () => 0.5 },
       { tileSize: 2 },
     );
 
     expect(result.patch.projectiles).toBeUndefined();
-    expect(result.patch.towers).toBeUndefined();
+    expect(result.patch.towers?.[0]?.cooldownRemainingMs).toBe(basicCooldownMs - 16);
     expect(result.patch.idCounters).toBeUndefined();
     expect(result.events.immediate).toEqual([]);
   });
@@ -350,5 +355,165 @@ describe('engine stepTowers', () => {
     // Check if it fired
     expect(resultWithUpgrade.patch.projectiles).toHaveLength(1);
     expect(resultWithUpgrade.patch.projectiles?.[0]?.targetId).toBe('enemy-far');
+  });
+
+  it('fires on exact fixed-step cadence independent of wall clock nowMs', () => {
+    const fixedDeltaMs = (1 / 60) * 1000;
+    const rapidCooldownMs = TOWER_CONFIGS[TowerType.Rapid].cooldown * 1000; // 150ms = 9 ticks at 60Hz
+    let state = setupTowerTest(
+      [
+        {
+          id: 'tower-1',
+          type: TowerType.Rapid,
+          level: 1,
+          gridPosition: [0, 0] as [number, number],
+          lastFired: 99_999,
+          cooldownRemainingMs: 0,
+        },
+      ],
+      [
+        {
+          id: 'enemy-1',
+          type: 'Drone',
+          pathIndex: 0,
+          progress: 0,
+          hp: 10_000,
+          reward: 10,
+          speed: 0,
+        },
+      ],
+    );
+
+    const firedTicks: number[] = [];
+    for (let tick = 0; tick < 30; tick += 1) {
+      // Hold nowMs at 0 to prove readiness is completely decoupled from wall clock.
+      const result = stepTowers(
+        state,
+        path,
+        { deltaMs: fixedDeltaMs, nowMs: 0, rng: () => 0.5 },
+        { tileSize: 2 },
+      );
+      if ((result.patch.projectiles?.length ?? 0) > state.projectiles.length) {
+        firedTicks.push(tick);
+      }
+      state = {
+        ...state,
+        towers: result.patch.towers ?? state.towers,
+        projectiles: result.patch.projectiles ?? state.projectiles,
+        idCounters: { ...state.idCounters, ...result.patch.idCounters },
+      };
+    }
+
+    expect(rapidCooldownMs).toBe(150);
+    expect(firedTicks).toEqual([0, 9, 18, 27]);
+  });
+
+  it('carries over fractional cooldown remainder without long-term drift', () => {
+    // Rapid cooldown is 150ms. At 16ms/tick, 9 ticks = 144ms (+6ms left), 10th tick overshoots by -10ms.
+    // Carrying -10ms means next cooldown starts at 140ms (9 ticks = 144ms -> overshoots by -4ms -> 146ms, etc.).
+    let state = setupTowerTest(
+      [
+        {
+          id: 'tower-1',
+          type: TowerType.Rapid,
+          level: 1,
+          gridPosition: [0, 0] as [number, number],
+          lastFired: 0,
+          cooldownRemainingMs: 0,
+        },
+      ],
+      [
+        {
+          id: 'enemy-1',
+          type: 'Drone',
+          pathIndex: 0,
+          progress: 0,
+          hp: 10_000,
+          reward: 10,
+          speed: 0,
+        },
+      ],
+    );
+
+    const firedTicks: number[] = [];
+    for (let tick = 0; tick <= 60; tick += 1) {
+      const result = stepTowers(
+        state,
+        path,
+        { deltaMs: 16, nowMs: tick * 16, rng: () => 0.5 },
+        { tileSize: 2 },
+      );
+      if ((result.patch.projectiles?.length ?? 0) > state.projectiles.length) {
+        firedTicks.push(tick);
+      }
+      state = {
+        ...state,
+        towers: result.patch.towers ?? state.towers,
+        projectiles: result.patch.projectiles ?? state.projectiles,
+        idCounters: { ...state.idCounters, ...result.patch.idCounters },
+      };
+    }
+
+    // 60 ticks * 16ms = 960ms -> initial shot at 0 + floor(960 / 150) = 6 more shots => 7 total shots.
+    expect(firedTicks).toEqual([0, 10, 19, 29, 38, 47, 57]);
+  });
+
+  it('maintains idle-ready state at 0ms without accruing negative debt when no target is in range', () => {
+    // Tower starts with 10ms cooldown remaining and no enemies in range.
+    let state = setupTowerTest(
+      [
+        {
+          id: 'tower-1',
+          type: TowerType.Basic,
+          level: 1,
+          gridPosition: [0, 0] as [number, number],
+          lastFired: 0,
+          cooldownRemainingMs: 10,
+        },
+      ],
+      [],
+    );
+
+    const idleTick1 = stepTowers(
+      state,
+      path,
+      { deltaMs: 16, nowMs: 16, rng: () => 0.5 },
+      { tileSize: 2 },
+    );
+    expect(idleTick1.patch.towers?.[0]?.cooldownRemainingMs).toBe(0);
+    state = { ...state, towers: idleTick1.patch.towers ?? state.towers };
+
+    // Further idle ticks should leave cooldownRemainingMs at 0 with no unnecessary patch allocation.
+    const idleTick2 = stepTowers(
+      state,
+      path,
+      { deltaMs: 16, nowMs: 32, rng: () => 0.5 },
+      { tileSize: 2 },
+    );
+    expect(idleTick2.patch.towers).toBeUndefined();
+
+    // Once an enemy enters range, the idle-ready tower fires immediately with a full cooldown.
+    state = {
+      ...state,
+      enemies: [
+        {
+          id: 'enemy-1',
+          type: 'Drone',
+          pathIndex: 0,
+          progress: 0,
+          hp: 100,
+          reward: 10,
+          speed: 0,
+        },
+      ],
+    };
+    const fireTick = stepTowers(
+      state,
+      path,
+      { deltaMs: 16, nowMs: 48, rng: () => 0.5 },
+      { tileSize: 2 },
+    );
+    expect(fireTick.patch.projectiles).toHaveLength(1);
+    expect(fireTick.patch.towers?.[0]?.cooldownRemainingMs).toBe(basicCooldownMs);
   });
 });

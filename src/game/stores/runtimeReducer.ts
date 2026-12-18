@@ -67,6 +67,7 @@ export const runtimeReducer = (state: RuntimeState, action: RuntimeAction): Runt
         level: 1,
         gridPosition: [action.x, action.z] as Vector2,
         lastFired: 0,
+        cooldownRemainingMs: 0,
       };
 
       const newTowers = [...state.engine.towers, nextTower];

@@ -37,7 +37,10 @@ export interface EngineTower {
   type: TowerType;
   level: number;
   gridPosition: EngineVector2;
+  /** Timestamp of the most recent shot (ms), kept for muzzle/recoil visuals and compatibility. */
   lastFired: number;
+  /** Fixed-step cooldown timer remaining until the tower can fire again (ms). Undefined/<=0 means ready. */
+  cooldownRemainingMs?: number;
   targetId?: string;
   targetingMode?: TargetingMode;
   activeSynergies?: ActiveSynergy[];
