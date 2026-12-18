@@ -71,6 +71,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
     nextRoguePhase,
     setCustomMapLayout,
     startCustomMap,
+    startChallenge,
   } = useGameActions({
     getRuntime,
     dispatch,
@@ -153,6 +154,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
         nextRoguePhase,
         setCustomMapLayout,
         startCustomMap,
+        startChallenge,
       }),
     [
       gameState,
@@ -189,6 +191,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
       nextRoguePhase,
       setCustomMapLayout,
       startCustomMap,
+      startChallenge,
     ],
   );
 

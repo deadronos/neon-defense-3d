@@ -12,6 +12,7 @@ import {
   createInitialKillStreakState,
   updateKillStreak,
 } from '../killStreak';
+import { aggregateSectorModifiers } from '../maps/challenges';
 import { TILE_SIZE } from '../maps/mapLayouts';
 import { getMetaBonuses } from '../metaProgression';
 import { calculateGreedMultiplier } from '../progression';
@@ -100,6 +101,7 @@ export const useGameStep = ({
       }
       const rng = resolveRunRng(rngRef, ui.runSeed, ui.sessionNonce);
       const activeMap = resolveActiveMap(ui);
+      const sectorMultipliers = aggregateSectorModifiers(ui.activeSectorModifiers);
 
       const result = stepEngine(
         snapshot.engine,
@@ -110,6 +112,9 @@ export const useGameStep = ({
           mapWidth: activeMap.width,
           mapHeight: activeMap.height,
           greedMultiplier,
+          enemySpeedMultiplier: sectorMultipliers.enemySpeedMultiplier,
+          enemyHpMultiplier: sectorMultipliers.enemyHpMultiplier,
+          bountyMultiplier: sectorMultipliers.bountyMultiplier,
           currentMoney: ui.money,
           upgrades: ui.upgrades,
           metaUpgrades: ui.metaProgression.upgrades,

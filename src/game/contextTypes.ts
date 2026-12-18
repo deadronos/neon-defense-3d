@@ -15,6 +15,7 @@ import type {
   WaveState,
 } from '../types';
 
+import type { SectorModifier } from './maps/challenges';
 import type { TileModifierEntry } from './maps/mapDefinition';
 import type { MetaUpgradeId, MetaUpgradeLevels } from './metaProgression';
 import type { SaveV1 } from './persistence';
@@ -57,6 +58,13 @@ export interface GameContextProps {
   nextRoguePhase: (seed: string, layout?: number[][]) => void;
   setCustomMapLayout: (layout: number[][]) => void;
   startCustomMap: (layout: number[][]) => void;
+  startChallenge?: (params: {
+    challengeId: string;
+    seed: string;
+    layout: number[][];
+    modifiers: readonly SectorModifier[];
+    mapIndex?: number;
+  }) => void;
   gameSpeed: number;
   setGameSpeed: (speed: number) => void;
   renderStateRef: MutableRefObject<RenderState>;

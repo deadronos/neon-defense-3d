@@ -1,4 +1,5 @@
 import type { GraphicsQuality, TargetingMode, TowerType } from '../../types';
+import type { SectorModifier } from '../maps/challenges';
 
 export type Quality = GraphicsQuality;
 
@@ -16,6 +17,10 @@ export interface SaveV1 {
     customMapLayout?: number[][] | null;
     /** Seed for the deterministic run-scoped engine RNG. */
     runSeed?: string | null;
+    /** Active daily challenge or selected sector ID. */
+    activeChallengeId?: string | null;
+    /** Active sector-wide modifiers for the current run. */
+    activeSectorModifiers?: SectorModifier[];
     money: number;
     lives: number;
     totalEarned: number;

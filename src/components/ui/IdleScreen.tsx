@@ -7,6 +7,8 @@ interface IdleScreenProps {
   onOpenTechTree?: () => void;
   onOpenMapEditor?: () => void;
   onOpenResearchLab?: () => void;
+  onOpenSectorSelect?: () => void;
+  onStartDailyChallenge?: () => void;
   shards?: number;
   onStartRoguelite?: (seed: string) => void;
 }
@@ -16,6 +18,8 @@ export const IdleScreen: React.FC<IdleScreenProps> = ({
   onOpenTechTree,
   onOpenMapEditor,
   onOpenResearchLab,
+  onOpenSectorSelect,
+  onStartDailyChallenge,
   shards,
   onStartRoguelite,
 }) => {
@@ -51,7 +55,7 @@ export const IdleScreen: React.FC<IdleScreenProps> = ({
             </span>
           </button>
 
-          {openResearch || onOpenMapEditor ? (
+          {openResearch || onOpenMapEditor || onOpenSectorSelect || onStartDailyChallenge ? (
             <div className="flex flex-wrap items-center justify-center gap-4">
               {openResearch ? (
                 <button
@@ -72,6 +76,22 @@ export const IdleScreen: React.FC<IdleScreenProps> = ({
                   className="px-8 py-2 bg-transparent border-b border-purple-500/30 text-purple-300 hover:text-purple-100 hover:border-purple-400 transition-colors tracking-widest text-sm font-bold uppercase"
                 >
                   Map Editor
+                </button>
+              ) : null}
+              {onOpenSectorSelect ? (
+                <button
+                  onClick={onOpenSectorSelect}
+                  className="px-8 py-2 bg-transparent border-b border-cyan-500/30 text-cyan-300 hover:text-cyan-100 hover:border-cyan-400 transition-colors tracking-widest text-sm font-bold uppercase"
+                >
+                  Select Sector
+                </button>
+              ) : null}
+              {onStartDailyChallenge ? (
+                <button
+                  onClick={onStartDailyChallenge}
+                  className="px-8 py-2 bg-transparent border-b border-amber-500/40 text-amber-300 hover:text-amber-100 hover:border-amber-400 transition-colors tracking-widest text-sm font-bold uppercase"
+                >
+                  Daily Challenge
                 </button>
               ) : null}
             </div>

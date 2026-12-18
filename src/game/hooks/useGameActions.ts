@@ -6,6 +6,7 @@ import { gridKey } from '../../utils/gridKey';
 import { TOWER_CONFIGS } from '../config/towerConfigs';
 import { generateRunSeed } from '../engine/rng';
 import type { UiAction } from '../engine/uiReducer';
+import type { SectorModifier } from '../maps/challenges';
 import { MAP_LAYOUTS } from '../maps/mapLayouts';
 import { clearMetaProgression } from '../metaProgression';
 import type { MetaUpgradeId } from '../metaProgression';
@@ -231,6 +232,27 @@ export const useGameActions = ({
     [dispatchUiActionAndResetEngine, playSFX],
   );
 
+  const startChallenge = useCallback(
+    (params: {
+      challengeId: string;
+      seed: string;
+      layout: number[][];
+      modifiers: readonly SectorModifier[];
+      mapIndex?: number;
+    }) => {
+      playSFX('click');
+      dispatchUiActionAndResetEngine({
+        type: 'startChallenge',
+        challengeId: params.challengeId,
+        seed: params.seed,
+        layout: params.layout,
+        modifiers: params.modifiers,
+        mapIndex: params.mapIndex,
+      });
+    },
+    [dispatchUiActionAndResetEngine, playSFX],
+  );
+
   const removeEffect = useCallback(
     (id: string) => {
       dispatch({ type: 'removeEffect', effectId: id });
@@ -301,5 +323,6 @@ export const useGameActions = ({
     nextRoguePhase,
     setCustomMapLayout,
     startCustomMap,
+    startChallenge,
   };
 };

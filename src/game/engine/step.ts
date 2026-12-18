@@ -53,6 +53,9 @@ export interface EngineCache {
 
 export interface StepEngineOptions {
   greedMultiplier?: number;
+  enemySpeedMultiplier?: number;
+  enemyHpMultiplier?: number;
+  bountyMultiplier?: number;
   currentMoney?: number;
   prepTimeMs?: number;
   roguePhase?: number;
@@ -87,6 +90,9 @@ export const stepEngine = (
     runSeed: options.runSeed,
     currentMoney: options.currentMoney,
     greedMultiplier: options.greedMultiplier,
+    enemySpeedMultiplier: options.enemySpeedMultiplier,
+    enemyHpMultiplier: options.enemyHpMultiplier,
+    bountyMultiplier: options.bountyMultiplier,
     routes,
   });
   let workingState = applyEnginePatch(state, waveResult.patch);

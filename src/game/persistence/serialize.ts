@@ -35,6 +35,13 @@ export const serializeCheckpoint = (ui: UiState, engine: EngineState): SaveV1 =>
         ui.customMapLayout != null && {
           customMapLayout: ui.customMapLayout,
         }),
+      ...(ui.activeChallengeId != null && {
+        activeChallengeId: ui.activeChallengeId,
+      }),
+      ...(ui.activeSectorModifiers != null &&
+        ui.activeSectorModifiers.length > 0 && {
+          activeSectorModifiers: ui.activeSectorModifiers,
+        }),
       money: clampMin(coerceInt(ui.money, 150), 0),
       lives: clampMin(coerceInt(ui.lives, 20), 0),
       totalEarned,

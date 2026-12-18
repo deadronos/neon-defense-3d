@@ -29,6 +29,9 @@ export interface StepWaveOptions {
   runSeed?: string;
   currentMoney?: number;
   greedMultiplier?: number;
+  enemySpeedMultiplier?: number;
+  enemyHpMultiplier?: number;
+  bountyMultiplier?: number;
   routes?: readonly (readonly EngineVector2[])[];
 }
 
@@ -109,11 +112,19 @@ const spawnEnemy = (
   rng: () => number,
   idCounters: EngineIdCounters,
   phaseMultiplier: number,
+  enemyHpMultiplier: number,
+  enemySpeedMultiplier: number,
+  bountyMultiplier: number,
   routeIndex?: number,
 ): { enemy: EngineEnemy; idCounters: EngineIdCounters } => {
   const waveMultiplier = wave;
-  const hp = typeConfig.hpBase * (1 + (waveMultiplier - 1) * 0.4) * phaseMultiplier;
-  const shield = (typeConfig.shield || 0) * (1 + (waveMultiplier - 1) * 0.5) * phaseMultiplier;
+  const hp =
+    typeConfig.hpBase * (1 + (waveMultiplier - 1) * 0.4) * phaseMultiplier * enemyHpMultiplier;
+  const shield =
+    (typeConfig.shield || 0) *
+    (1 + (waveMultiplier - 1) * 0.5) *
+    phaseMultiplier *
+    enemyHpMultiplier;
   const abilityCooldown =
     typeConfig.abilities?.includes('dash') !== true ? undefined : 2000 + rng() * 3000;
 
@@ -130,8 +141,8 @@ const spawnEnemy = (
     maxHp: hp,
     shield,
     maxShield: shield,
-    speed: typeConfig.speed,
-    reward: typeConfig.reward + Math.floor(waveMultiplier * 2),
+    speed: typeConfig.speed * enemySpeedMultiplier,
+    reward: Math.floor((typeConfig.reward + Math.floor(waveMultiplier * 2)) * bountyMultiplier),
     color: typeConfig.color,
     scale: typeConfig.scale,
     abilityCooldown: abilityCooldown !== undefined ? abilityCooldown / 1000 : undefined,
@@ -203,6 +214,9 @@ const stepScheduledSpawning = (
   pathWaypoints: readonly EngineVector2[],
   context: EngineTickContext,
   phaseMultiplier: number,
+  enemyHpMultiplier: number,
+  enemySpeedMultiplier: number,
+  bountyMultiplier: number,
   idCounters: EngineIdCounters,
   routes?: readonly (readonly EngineVector2[])[],
 ): SpawnStepOutput => {
@@ -229,6 +243,9 @@ const stepScheduledSpawning = (
       context.rng,
       nextCounters,
       phaseMultiplier,
+      enemyHpMultiplier,
+      enemySpeedMultiplier,
+      bountyMultiplier,
       routeIndex,
     );
     nextCounters = spawnResult.idCounters;
@@ -273,6 +290,9 @@ const stepLegacySpawning = (
   pathWaypoints: readonly EngineVector2[],
   context: EngineTickContext,
   phaseMultiplier: number,
+  enemyHpMultiplier: number,
+  enemySpeedMultiplier: number,
+  bountyMultiplier: number,
   idCounters: EngineIdCounters,
   routes?: readonly (readonly EngineVector2[])[],
 ): SpawnStepOutput => {
@@ -300,6 +320,9 @@ const stepLegacySpawning = (
       context.rng,
       nextCounters,
       phaseMultiplier,
+      enemyHpMultiplier,
+      enemySpeedMultiplier,
+      bountyMultiplier,
       routeIndex,
     );
     nextCounters = spawnResult.idCounters;
@@ -345,6 +368,9 @@ export const stepWave = (
   const prepTimeMs = options.prepTimeMs ?? DEFAULT_PREP_TIME_MS;
   const roguePhase = options.roguePhase ?? 1;
   const phaseMultiplier = 1 + 0.35 * Math.max(0, roguePhase - 1);
+  const enemySpeedMultiplier = options.enemySpeedMultiplier ?? 1;
+  const enemyHpMultiplier = options.enemyHpMultiplier ?? 1;
+  const bountyMultiplier = options.bountyMultiplier ?? 1;
   const initialWave = state.wave ?? createInitialWaveState(prepTimeMs);
   let waveState = { ...initialWave };
   let idCounters = { ...state.idCounters };
@@ -414,6 +440,9 @@ export const stepWave = (
             pathWaypoints,
             context,
             phaseMultiplier,
+            enemyHpMultiplier,
+            enemySpeedMultiplier,
+            bountyMultiplier,
             idCounters,
             options.routes,
           )
@@ -423,6 +452,9 @@ export const stepWave = (
             pathWaypoints,
             context,
             phaseMultiplier,
+            enemyHpMultiplier,
+            enemySpeedMultiplier,
+            bountyMultiplier,
             idCounters,
             options.routes,
           );

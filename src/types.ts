@@ -1,4 +1,5 @@
 import type { WaveArchetypeId, WavePreview } from './game/engine/waveDirector';
+import type { SectorModifier } from './game/maps/challenges';
 import type { MetaProgressionState } from './game/metaProgression';
 
 export type { MapDefinition, MapSize, TileModifierEntry } from './game/maps/mapDefinition';
@@ -83,6 +84,10 @@ export interface GameState {
   customMapLayout: number[][] | null;
   /** Seed for the deterministic run-scoped engine RNG. */
   runSeed?: string;
+  /** Active daily challenge or selected sector ID, if any. */
+  activeChallengeId?: string | null;
+  /** Active sector-wide modifiers for the current run, if any. */
+  activeSectorModifiers?: SectorModifier[];
 
   // Campaign & Tech Tree
   researchPoints: number;

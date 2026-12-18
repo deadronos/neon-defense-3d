@@ -7,6 +7,7 @@ import type {
   WaveIncomeBanner,
   WaveIncomeBreakdown,
 } from '../../types';
+import type { SectorModifier } from '../maps/challenges';
 import {
   createInitialMetaProgression,
   getMetaBonuses,
@@ -73,6 +74,10 @@ export interface UiState {
   customMapLayout: number[][] | null;
   /** Seed for the deterministic run-scoped engine RNG; persisted in checkpoints. */
   runSeed: string;
+  /** Active daily challenge or selected sector ID, if any. */
+  activeChallengeId?: string | null;
+  /** Active sector-wide modifiers for the current run, if any. */
+  activeSectorModifiers?: SectorModifier[];
 }
 
 export type UiAction =
@@ -97,7 +102,15 @@ export type UiAction =
   | { type: 'startRogueliteRun'; seed: string }
   | { type: 'nextRoguePhase'; seed: string; layout: number[][] | null }
   | { type: 'setCustomMapLayout'; layout: number[][] }
-  | { type: 'startCustomMap'; layout: number[][]; seed?: string };
+  | { type: 'startCustomMap'; layout: number[][]; seed?: string }
+  | {
+      type: 'startChallenge';
+      challengeId: string;
+      seed: string;
+      layout: number[][];
+      modifiers: readonly SectorModifier[];
+      mapIndex?: number;
+    };
 
 export const createInitialUiState = (): UiState => ({
   money: 150,
@@ -128,6 +141,8 @@ export const createInitialUiState = (): UiState => ({
   customMapSeed: null,
   customMapLayout: null,
   runSeed: DEFAULT_RUN_SEED,
+  activeChallengeId: null,
+  activeSectorModifiers: [],
 });
 
 const formatLivesLabel = (amount: number): string => (amount === 1 ? '1 LIFE' : `${amount} LIVES`);
@@ -365,6 +380,8 @@ const resetRunFields = (state: UiState, runSeed: string) => ({
   lastWaveIncome: null,
   waveIncomeBanner: null,
   runSeed,
+  activeChallengeId: null,
+  activeSectorModifiers: [],
 });
 
 // eslint-disable-next-line complexity
@@ -498,6 +515,21 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
         sessionNonce: state.sessionNonce + 1,
         gameStatus: 'playing',
         currentMapIndex: -1,
+      };
+    case 'startChallenge':
+      return {
+        ...state,
+        ...resetRunFields(state, action.seed),
+        gameMode: 'CLASSIC',
+        roguePhase: 1,
+        roguePhaseCompleted: false,
+        customMapSeed: action.seed,
+        customMapLayout: action.layout.map((row) => [...row]),
+        activeChallengeId: action.challengeId,
+        activeSectorModifiers: [...action.modifiers],
+        sessionNonce: state.sessionNonce + 1,
+        gameStatus: 'playing',
+        currentMapIndex: action.mapIndex ?? -1,
       };
     default:
       return state;
