@@ -180,7 +180,9 @@ describe('TopBar', () => {
     await user.click(speed4x);
     expect(onSetGameSpeed).toHaveBeenCalledWith(4);
   });
+});
 
+describe('TopBar wave preview and income badge', () => {
   it('displays last-wave income badge with breakdown tooltip when lastWaveIncome is provided', () => {
     render(
       <TopBar

@@ -5,9 +5,6 @@ import { advanceFixedStep } from '../fixedStep';
 import type { FixedStepState } from '../fixedStep';
 import { useGameCallbacks, useGameSpeed, useRenderState, useUiSelector } from '../gameContexts';
 
-export { FIXED_STEP, MAX_FRAME_TIME, MAX_STEPS_PER_FRAME, advanceFixedStep } from '../fixedStep';
-export type { FixedStepState } from '../fixedStep';
-
 /**
  * Component that hooks into the render loop to handle game logic updates.
  */

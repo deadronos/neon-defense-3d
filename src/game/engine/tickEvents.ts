@@ -49,10 +49,11 @@ export const processTickEvents = (
         break;
       }
       case 'ProjectileFired': {
-        const projectile = state.projectiles.find((item) => item.id === event.projectileId);
+        const origin =
+          event.origin ?? state.projectiles.find((item) => item.id === event.projectileId)?.origin;
         sfx.push({
           id: 'shoot',
-          options: resolveSpatialSfxOptions(projectile?.origin, combatIntensity),
+          options: resolveSpatialSfxOptions(origin, combatIntensity),
         });
         break;
       }

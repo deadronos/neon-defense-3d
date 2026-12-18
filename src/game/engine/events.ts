@@ -1,5 +1,7 @@
 import type { EnemyTypeName } from '../../types';
 
+import type { EngineVector3 } from './types';
+
 export interface EnemyBreach {
   enemyId: string;
   enemyType: EnemyTypeName;
@@ -22,7 +24,7 @@ export type EngineEvent =
   | ({ type: 'WaveCompleted'; wave: number } & Partial<WaveBonusBreakdown>)
   | ({ type: 'WaveBonusAwarded'; wave: number } & WaveBonusBreakdown)
   | { type: 'EffectSpawned'; effectId: string }
-  | { type: 'ProjectileFired'; projectileId: string; towerId: string }
+  | { type: 'ProjectileFired'; projectileId: string; towerId: string; origin?: EngineVector3 }
   | { type: 'BossSpawned'; enemyId: string; wave: number };
 
 export const mergeEvents = (...sets: EngineEvent[][]): EngineEvent[] => sets.flat();

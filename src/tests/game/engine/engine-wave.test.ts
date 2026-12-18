@@ -201,4 +201,32 @@ describe('engine wave completion', () => {
     expect(nextStarted.events.immediate).toEqual([{ type: 'WaveStarted', wave: 3 }]);
     expect(nextStarted.patch.wave?.leaksThisWave).toBe(0);
   });
+
+  it('includes pending EnemyKilled rewards in currentMoney when calculating wave-clear interest', () => {
+    const activeState = applyEnginePatch(createInitialEngineState(), {
+      wave: {
+        wave: 2,
+        phase: 'active',
+        enemiesRemainingToSpawn: 0,
+        enemiesAlive: 0,
+        timerMs: 0,
+        spawnIntervalMs: 1000,
+        leaksThisWave: 0,
+      },
+      pendingEvents: [{ type: 'EnemyKilled', enemyId: 'enemy-last', reward: 100 }],
+    });
+
+    const completed = stepWave(activeState, path, makeContext(100), {
+      currentMoney: 100,
+    });
+
+    const bonusEvent = completed.events.immediate.find(
+      (event) => event.type === 'WaveBonusAwarded',
+    );
+    // 5% interest on (100 currentMoney + 100 pending EnemyKilled reward) = 10
+    expect(bonusEvent).toMatchObject({
+      type: 'WaveBonusAwarded',
+      interestBonus: 10,
+    });
+  });
 });

@@ -506,6 +506,7 @@ export const stepTowers = (
         type: 'ProjectileFired',
         projectileId: outcome.projectile.id,
         towerId: tower.id,
+        origin: outcome.projectile.origin,
       });
     }
   }

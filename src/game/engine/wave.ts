@@ -333,11 +333,18 @@ export const stepWave = (
     waveState.phase === 'active' && waveState.enemiesRemainingToSpawn === 0 && enemies.length === 0;
   if (shouldCompleteWave) {
     if (waveState.wave >= 1) {
+      let pendingMoney = 0;
+      for (const pending of state.pendingEvents) {
+        if (pending.type === 'EnemyKilled') pendingMoney += pending.reward;
+        else if (pending.type === 'MoneyAwarded') pendingMoney += pending.amount;
+      }
+      const effectiveMoney =
+        options.currentMoney !== undefined ? options.currentMoney + pendingMoney : undefined;
       const bonus = calculateWaveClearBonus({
         wave: waveState.wave,
         roguePhase: options.roguePhase,
         leaksThisWave: waveState.leaksThisWave ?? 0,
-        currentMoney: options.currentMoney,
+        currentMoney: effectiveMoney,
         greedMultiplier: options.greedMultiplier,
       });
       events.immediate.push({

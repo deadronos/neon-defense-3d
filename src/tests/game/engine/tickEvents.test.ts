@@ -84,4 +84,21 @@ describe('engine tickEvents', () => {
     expect(result.kills).toBe(2);
     expect(result.sfx.map((cue) => cue.id)).toEqual(['kill', 'kill']);
   });
+
+  it('spatializes shoot SFX from ProjectileFired origin even when projectile already resolved', () => {
+    const state = { ...createState(), projectiles: [] };
+    const events: EngineEvent[] = [
+      { type: 'ProjectileFired', projectileId: 'hitscan-1', towerId: 't1', origin: [6, 2, 4] },
+    ];
+
+    const result = processTickEvents(state, events, emptyPositions());
+
+    const intensity = (2 + 1.5) / 30;
+    expect(result.sfx).toEqual([
+      {
+        id: 'shoot',
+        options: resolveSpatialSfxOptions([6, 2, 4], intensity),
+      },
+    ]);
+  });
 });

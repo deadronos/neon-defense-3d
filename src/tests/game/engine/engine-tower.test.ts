@@ -69,16 +69,22 @@ describe('engine stepTowers', () => {
 
     expect(result.patch.idCounters).toEqual({ projectile: 1 });
     expect(result.patch.projectiles).toHaveLength(1);
-    expect(result.patch.projectiles?.[0]?.id).toBe('projectile-1');
-    expect(result.patch.projectiles?.[0]?.targetId).toBe('enemy-1');
-    expect(result.patch.projectiles?.[0]?.origin).toEqual([0, 2, 0]);
-    expect(result.patch.projectiles?.[0]?.color).toBe('#ff0055');
-    expect(result.patch.projectiles?.[0]?.weaponType).toBe(TowerType.Basic);
+    const [projectile] = result.patch.projectiles ?? [];
+    expect(projectile).toMatchObject({
+      id: 'projectile-1',
+      targetId: 'enemy-1',
+      origin: [0, 2, 0],
+      color: '#ff0055',
+      weaponType: TowerType.Basic,
+    });
 
     expect(result.patch.towers).toHaveLength(1);
-    expect(result.patch.towers?.[0]?.targetId).toBe('enemy-1');
-    expect(result.patch.towers?.[0]?.lastFired).toBe(basicCooldownMs + 1);
-    expect(result.patch.towers?.[0]?.cooldownRemainingMs).toBe(basicCooldownMs);
+    const [updatedTower] = result.patch.towers ?? [];
+    expect(updatedTower).toMatchObject({
+      targetId: 'enemy-1',
+      lastFired: basicCooldownMs + 1,
+      cooldownRemainingMs: basicCooldownMs,
+    });
   });
 
   it('fires once without burst firing after a large delta tick', () => {
@@ -1074,30 +1080,29 @@ describe('engine stepTowers', () => {
       (result.patch.projectiles ?? []).map((proj) => [proj.weaponType, proj] as const),
     );
 
-    expect(byWeapon.get(TowerType.Basic)?.speed).toBe(
-      TOWER_CONFIGS[TowerType.Basic].projectileSpeed,
-    );
-    expect(byWeapon.get(TowerType.Basic)?.behavior).toBe(ProjectileBehavior.Homing);
+    const expectedBehaviors: Record<(typeof types)[number], ProjectileBehavior> = {
+      [TowerType.Basic]: ProjectileBehavior.Homing,
+      [TowerType.Rapid]: ProjectileBehavior.Homing,
+      [TowerType.Sniper]: ProjectileBehavior.Hitscan,
+      [TowerType.Cryo]: ProjectileBehavior.Homing,
+      [TowerType.Missile]: ProjectileBehavior.Ballistic,
+    };
+
+    for (const type of types) {
+      const projectile = byWeapon.get(type);
+      expect(projectile).toMatchObject({
+        speed: TOWER_CONFIGS[type].projectileSpeed,
+        behavior: expectedBehaviors[type],
+      });
+    }
+
     expect(byWeapon.get(TowerType.Basic)?.impactPosition).toBeUndefined();
 
-    expect(byWeapon.get(TowerType.Rapid)?.speed).toBe(
-      TOWER_CONFIGS[TowerType.Rapid].projectileSpeed,
-    );
-    expect(byWeapon.get(TowerType.Rapid)?.behavior).toBe(ProjectileBehavior.Homing);
-
-    expect(byWeapon.get(TowerType.Sniper)?.speed).toBe(
-      TOWER_CONFIGS[TowerType.Sniper].projectileSpeed,
-    );
-    expect(byWeapon.get(TowerType.Sniper)?.behavior).toBe(ProjectileBehavior.Hitscan);
-
-    expect(byWeapon.get(TowerType.Cryo)?.speed).toBe(TOWER_CONFIGS[TowerType.Cryo].projectileSpeed);
-    expect(byWeapon.get(TowerType.Cryo)?.behavior).toBe(ProjectileBehavior.Homing);
-
     const missile = byWeapon.get(TowerType.Missile);
-    expect(missile?.speed).toBe(TOWER_CONFIGS[TowerType.Missile].projectileSpeed);
-    expect(missile?.behavior).toBe(ProjectileBehavior.Ballistic);
-    expect(missile?.splashFalloffMin).toBe(TOWER_CONFIGS[TowerType.Missile].splashFalloffMin);
-    expect(missile?.hitRadius).toBe(TOWER_CONFIGS[TowerType.Missile].hitRadius);
+    expect(missile).toMatchObject({
+      splashFalloffMin: TOWER_CONFIGS[TowerType.Missile].splashFalloffMin,
+      hitRadius: TOWER_CONFIGS[TowerType.Missile].hitRadius,
+    });
     expect(missile?.impactPosition).toBeDefined();
     expect(missile?.impactPosition?.[0]).toBeGreaterThan(0);
     expect(missile?.impactPosition?.[1]).toBe(1);

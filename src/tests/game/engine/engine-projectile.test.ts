@@ -587,6 +587,7 @@ describe('engine stepProjectiles', () => {
       type: 'ProjectileFired',
       projectileId: 'projectile-1',
       towerId: 'sniper-tower',
+      origin: [0, 2, 0],
     });
     expect(result.events.deferred).toContainEqual({
       type: 'EnemyKilled',
