@@ -237,9 +237,14 @@ export const UI = () => {
         seed: challenge.seed,
         layout: challenge.map.layout,
         modifiers: challenge.modifiers,
+        tileModifiers: challenge.map.modifiers,
+        themeId: challenge.map.themeId,
       });
     } else {
-      startCustomMap(challenge.map.layout);
+      startCustomMap(challenge.map.layout, {
+        modifiers: challenge.map.modifiers,
+        themeId: challenge.map.themeId,
+      });
     }
   };
   const launchDailyFromIdle = () => launchDaily(getDailyChallenge());
@@ -251,9 +256,14 @@ export const UI = () => {
         seed: option.seed,
         layout: option.map.layout,
         modifiers: option.modifiers,
+        tileModifiers: option.map.modifiers,
+        themeId: option.map.themeId,
       });
     } else {
-      startCustomMap(option.map.layout);
+      startCustomMap(option.map.layout, {
+        modifiers: option.map.modifiers,
+        themeId: option.map.themeId,
+      });
     }
   };
 

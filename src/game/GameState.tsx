@@ -202,8 +202,10 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
       resolveActiveMap({
         currentMapIndex: ui.currentMapIndex,
         customMapLayout: ui.customMapLayout,
+        customMapModifiers: ui.customMapModifiers,
+        customMapThemeId: ui.customMapThemeId,
       }),
-    [ui.currentMapIndex, ui.customMapLayout],
+    [ui.currentMapIndex, ui.customMapLayout, ui.customMapModifiers, ui.customMapThemeId],
   );
 
   const worldValue = useMemo(

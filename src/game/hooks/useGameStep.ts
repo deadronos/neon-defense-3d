@@ -14,6 +14,7 @@ import {
 } from '../killStreak';
 import { aggregateSectorModifiers } from '../maps/challenges';
 import { TILE_SIZE } from '../maps/mapLayouts';
+import { buildWalkableRoutes } from '../maps/pathfinding';
 import { getMetaBonuses } from '../metaProgression';
 import { calculateGreedMultiplier } from '../progression';
 import { collectFeedbackCues, enqueueFeedbackCues } from '../render/feedback';
@@ -75,6 +76,10 @@ export const useGameStep = ({
 
   const killStreakRef = useRef(createInitialKillStreakState());
   const rngRef = useRef<RunRngState | null>(null);
+  const routesCacheRef = useRef<{
+    layout: number[][] | null;
+    routes: readonly (readonly EngineVector2[])[];
+  }>({ layout: null, routes: [] });
 
   const step = useCallback(
     // eslint-disable-next-line complexity
@@ -101,6 +106,11 @@ export const useGameStep = ({
       }
       const rng = resolveRunRng(rngRef, ui.runSeed, ui.sessionNonce);
       const activeMap = resolveActiveMap(ui);
+      let activeRoutes = routesCacheRef.current.routes;
+      if (routesCacheRef.current.layout !== activeMap.layout) {
+        activeRoutes = buildWalkableRoutes(activeMap.layout).map((route) => route.waypoints);
+        routesCacheRef.current = { layout: activeMap.layout, routes: activeRoutes };
+      }
       const sectorMultipliers = aggregateSectorModifiers(ui.activeSectorModifiers);
 
       const result = stepEngine(
@@ -111,6 +121,7 @@ export const useGameStep = ({
           tileSize: TILE_SIZE,
           mapWidth: activeMap.width,
           mapHeight: activeMap.height,
+          routes: activeRoutes.length > 0 ? activeRoutes : undefined,
           greedMultiplier,
           enemySpeedMultiplier: sectorMultipliers.enemySpeedMultiplier,
           enemyHpMultiplier: sectorMultipliers.enemyHpMultiplier,
@@ -129,6 +140,7 @@ export const useGameStep = ({
       syncRenderState(result.state, renderStateRef.current, {
         enemyTypeMap,
         pathWaypoints: enginePathWaypoints,
+        routes: activeRoutes.length > 0 ? activeRoutes : undefined,
         tileSize: TILE_SIZE,
       });
 

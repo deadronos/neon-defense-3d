@@ -57,12 +57,17 @@ export interface GameContextProps {
   startRogueliteRun: (seed: string) => void;
   nextRoguePhase: (seed: string, layout?: number[][]) => void;
   setCustomMapLayout: (layout: number[][]) => void;
-  startCustomMap: (layout: number[][]) => void;
+  startCustomMap: (
+    layout: number[][],
+    options?: { modifiers?: TileModifierEntry[]; themeId?: string },
+  ) => void;
   startChallenge?: (params: {
     challengeId: string;
     seed: string;
     layout: number[][];
     modifiers: readonly SectorModifier[];
+    tileModifiers?: readonly TileModifierEntry[];
+    themeId?: string;
     mapIndex?: number;
   }) => void;
   gameSpeed: number;

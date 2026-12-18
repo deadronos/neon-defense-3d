@@ -1,6 +1,12 @@
 import { useCallback } from 'react';
 
-import type { GraphicsQuality, TargetingMode, TowerType, UpgradeType } from '../../types';
+import type {
+  GraphicsQuality,
+  TargetingMode,
+  TileModifierEntry,
+  TowerType,
+  UpgradeType,
+} from '../../types';
 import { TileType } from '../../types';
 import { gridKey } from '../../utils/gridKey';
 import { TOWER_CONFIGS } from '../config/towerConfigs';
@@ -221,12 +227,14 @@ export const useGameActions = ({
   );
 
   const startCustomMap = useCallback(
-    (layout: number[][]) => {
+    (layout: number[][], options?: { modifiers?: TileModifierEntry[]; themeId?: string }) => {
       playSFX('click');
       dispatchUiActionAndResetEngine({
         type: 'startCustomMap',
         layout,
         seed: generateRunSeed(),
+        modifiers: options?.modifiers,
+        themeId: options?.themeId,
       });
     },
     [dispatchUiActionAndResetEngine, playSFX],
@@ -238,6 +246,8 @@ export const useGameActions = ({
       seed: string;
       layout: number[][];
       modifiers: readonly SectorModifier[];
+      tileModifiers?: readonly TileModifierEntry[];
+      themeId?: string;
       mapIndex?: number;
     }) => {
       playSFX('click');
@@ -247,6 +257,8 @@ export const useGameActions = ({
         seed: params.seed,
         layout: params.layout,
         modifiers: params.modifiers,
+        tileModifiers: params.tileModifiers ? [...params.tileModifiers] : undefined,
+        themeId: params.themeId,
         mapIndex: params.mapIndex,
       });
     },

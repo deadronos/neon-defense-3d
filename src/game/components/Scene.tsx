@@ -31,6 +31,8 @@ export const SceneContent = () => {
   const selectedEntityId = useUiSelector((state) => state.ui.selectedEntityId);
   const currentMapIndex = useUiSelector((state) => state.ui.currentMapIndex);
   const customMapLayout = useUiSelector((state) => state.ui.customMapLayout);
+  const customMapModifiers = useUiSelector((state) => state.ui.customMapModifiers);
+  const customMapThemeId = useUiSelector((state) => state.ui.customMapThemeId);
   const reducedMotion = usePrefersReducedMotion();
   const adaptiveTier = useAdaptiveQualityStore((state) => state.tier);
   const qualityProfile = React.useMemo(
@@ -44,8 +46,14 @@ export const SceneContent = () => {
   const bloomRadius = qualityProfile.tier === 'high' ? 0.6 : 0.4;
 
   const activeMap = React.useMemo(
-    () => resolveActiveMap({ currentMapIndex, customMapLayout }),
-    [currentMapIndex, customMapLayout],
+    () =>
+      resolveActiveMap({
+        currentMapIndex,
+        customMapLayout,
+        customMapModifiers,
+        customMapThemeId,
+      }),
+    [currentMapIndex, customMapLayout, customMapModifiers, customMapThemeId],
   );
   const [offsetX, offsetZ] = computeMapOriginOffset(activeMap.width, activeMap.height, TILE_SIZE);
 

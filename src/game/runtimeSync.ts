@@ -12,7 +12,10 @@ import { syncRenderState } from './renderStateUtils';
 import type { RenderState } from './renderStateUtils';
 import { calculateTowerRefundValue } from './utils';
 
-type MapViewState = Pick<UiState, 'currentMapIndex' | 'customMapLayout'>;
+type MapViewState = Pick<
+  UiState,
+  'currentMapIndex' | 'customMapLayout' | 'customMapModifiers' | 'customMapThemeId'
+>;
 
 export const resolveMapLayout = (ui: MapViewState): number[][] =>
   ui.currentMapIndex < 0
@@ -26,6 +29,8 @@ export const resolveActiveMap = (ui: MapViewState): MapDefinition => {
         id: 'custom',
         name: 'Custom Sector',
         layout: ui.customMapLayout,
+        modifiers: ui.customMapModifiers ?? undefined,
+        themeId: ui.customMapThemeId ?? undefined,
       });
     }
     return CLASSIC_MAPS[0];

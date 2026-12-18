@@ -12,6 +12,7 @@ import { migrateSave } from '../../../game/persistence/migrate';
 import { buildRuntimeFromCheckpoint } from '../../../game/persistence/runtime';
 import { serializeCheckpoint } from '../../../game/persistence/serialize';
 import { validateSave } from '../../../game/persistence/validation';
+import { resolveActiveMap } from '../../../game/runtimeSync';
 
 describe('challenge state, persistence, and engine integration', () => {
   it('stores active challenge state on startChallenge and clears on resetGame / factoryReset', () => {
@@ -37,6 +38,38 @@ describe('challenge state, persistence, and engine integration', () => {
     const afterFactory = uiReducer(started, { type: 'factoryReset' });
     expect(afterFactory.activeChallengeId).toBeNull();
     expect(afterFactory.activeSectorModifiers).toEqual([]);
+  });
+
+  it('forwards custom and challenge tile modifiers and themeId through resolveActiveMap', () => {
+    const daily = getDailyChallenge('2026-12-19');
+    const tileModifiers = [{ x: 1, z: 0, type: 'energized' as const }];
+    const started = uiReducer(createInitialUiState(), {
+      type: 'startChallenge',
+      challengeId: daily.id,
+      seed: daily.seed,
+      layout: daily.map.layout,
+      modifiers: daily.modifiers,
+      tileModifiers,
+      themeId: 'cyber-grid',
+    });
+
+    const activeMap = resolveActiveMap(started);
+    expect(activeMap.modifiers).toEqual(tileModifiers);
+    expect(activeMap.themeId).toBe('cyber-grid');
+
+    const customStarted = uiReducer(createInitialUiState(), {
+      type: 'startCustomMap',
+      layout: daily.map.layout,
+      modifiers: tileModifiers,
+      themeId: 'solar-forge',
+    });
+    const customActiveMap = resolveActiveMap(customStarted);
+    expect(customActiveMap.modifiers).toEqual(tileModifiers);
+    expect(customActiveMap.themeId).toBe('solar-forge');
+
+    const afterReset = uiReducer(started, { type: 'resetGame' });
+    expect(afterReset.customMapModifiers).toBeNull();
+    expect(afterReset.customMapThemeId).toBeNull();
   });
 
   it('persists and restores challenge metadata cleanly across variable map dimensions', () => {
