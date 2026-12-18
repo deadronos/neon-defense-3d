@@ -6,17 +6,34 @@ import { TowerType } from '../../types';
 import type { TowerEntity } from '../../types';
 import { lerp } from '../../utils/math';
 import { TOWER_CONFIGS } from '../config/towerConfigs';
+import type { GameUiContextProps } from '../contextTypes';
 import { useGameUi, useRenderState } from '../gameContexts';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
+import type { RenderState } from '../renderStateUtils';
 import { getTowerStats } from '../utils';
 
 import { createComplexTowerBase, createTurretGeometry } from './instancing/geometryUtils';
 import { TEMP_COLOR, ZERO_MATRIX } from './instancing/instancedUtils';
 import { useInstancedUpdater } from './instancing/useInstancedUpdater';
+import {
+  MUZZLE_SIGNATURES,
+  resolveEffectAttenuation,
+  type EffectAttenuation,
+} from './instancing/weaponSignatures';
 
 const TURRET_TYPES = Object.values(TowerType);
-const TOWER_MESH_KEYS = ['base', ...TURRET_TYPES, 'ring', 'range'];
+const TOWER_MESH_KEYS = ['base', ...TURRET_TYPES, 'ring', 'range', 'muzzle'];
 const FIRE_PULSE_DECAY_RATE = 5.0;
+const TURRET_CENTER_Y = 0.8;
+
+const getCachedColor = (cache: Map<string, THREE.Color>, colorStr: string): THREE.Color => {
+  let color = cache.get(colorStr);
+  if (!color) {
+    color = new THREE.Color(colorStr);
+    cache.set(colorStr, color);
+  }
+  return color;
+};
 
 const updateTowerBase = (
   index: number,
@@ -26,6 +43,7 @@ const updateTowerBase = (
   colorObj: THREE.Color,
   selectedEntityId: string | null,
   firePulse: number,
+  pulseStrength: number,
 ) => {
   if (baseMesh == null) return;
   dummy.position.set(tower.position[0], tower.position[1], tower.position[2]);
@@ -37,7 +55,7 @@ const updateTowerBase = (
   if (tower.id === selectedEntityId) {
     TEMP_COLOR.set('#ffffff');
   } else {
-    TEMP_COLOR.copy(colorObj).multiplyScalar(1.0 + firePulse * 1.1);
+    TEMP_COLOR.copy(colorObj).multiplyScalar(1.0 + firePulse * 1.1 * pulseStrength);
   }
   baseMesh.setColorAt(index, TEMP_COLOR);
 };
@@ -51,26 +69,135 @@ const updateTowerRing = (
   time: number,
   firePulse: number,
   reducedMotion: boolean,
+  pulseStrength: number,
 ) => {
   if (ringMesh == null) return;
   dummy.position.set(tower.position[0], tower.position[1], tower.position[2]);
-  dummy.position.y += 0.8;
+  dummy.position.y += TURRET_CENTER_Y;
 
   dummy.rotation.set(Math.sin(time + index) * 0.2, time, 0);
-  const ringPulse = reducedMotion ? 1 : 1 + firePulse * 0.45;
+  const ringPulse = reducedMotion ? 1 : 1 + firePulse * 0.45 * pulseStrength;
   const ringScale = (1.0 + Math.sin(time * 2 + index) * 0.1) * ringPulse;
   dummy.scale.set(ringScale, ringScale, ringScale);
 
   dummy.updateMatrix();
   ringMesh.setMatrixAt(index, dummy.matrix);
 
-  TEMP_COLOR.copy(colorObj).multiplyScalar(0.8 + firePulse * 2.5);
+  TEMP_COLOR.copy(colorObj).multiplyScalar(0.8 + firePulse * 2.5 * pulseStrength);
   ringMesh.setColorAt(index, TEMP_COLOR);
 };
 
-export const InstancedTowers: React.FC = () => {
+const advanceTowerPulse = (
+  tower: TowerEntity,
+  lastFiredById: Map<string, number>,
+  firePulseById: Map<string, number>,
+  delta: number,
+): number => {
+  const prevLastFired = lastFiredById.get(tower.id);
+  let firePulse = firePulseById.get(tower.id) ?? 0;
+  if (prevLastFired !== undefined && tower.lastFired !== prevLastFired) {
+    firePulse = 1;
+  }
+  lastFiredById.set(tower.id, tower.lastFired);
+  firePulseById.set(
+    tower.id,
+    firePulse > 0 ? Math.max(0, firePulse - delta * FIRE_PULSE_DECAY_RATE) : 0,
+  );
+  return firePulse;
+};
+
+const resolveTowerAimAngle = (
+  tower: TowerEntity,
+  renderState: RenderState,
+  alpha: number,
+  time: number,
+): number => {
+  const target = renderState.enemiesById.get(tower.targetId ?? '');
+  if (!target) return time * 0.35;
+  const previous = renderState.previousEnemyPositions.get(target.id) ?? target.position;
+  return Math.atan2(
+    lerp(previous[0], target.position[0], alpha) - tower.position[0],
+    lerp(previous[2], target.position[2], alpha) - tower.position[2],
+  );
+};
+
+const updateTowerRange = (
+  index: number,
+  tower: TowerEntity,
+  dummy: THREE.Object3D,
+  rangeMesh: THREE.InstancedMesh | undefined,
+  selectedEntityId: string | null,
+  gameState: GameUiContextProps['gameState'],
+) => {
+  if (rangeMesh == null) return;
+  rangeMesh.setMatrixAt(index, ZERO_MATRIX);
+  if (tower.id !== selectedEntityId) return;
+
+  const stats = getTowerStats(tower.type, tower.level, {
+    upgrades: gameState.upgrades,
+    metaUpgrades: gameState.metaProgression?.upgrades,
+    activeSynergies: tower.activeSynergies,
+  });
+  dummy.position.set(tower.position[0], tower.position[1], tower.position[2]);
+  dummy.position.y += 0.1;
+  dummy.rotation.set(Math.PI / 2, 0, 0);
+  dummy.scale.set(stats.range, stats.range, 1);
+  dummy.updateMatrix();
+  rangeMesh.setMatrixAt(index, dummy.matrix);
+  TEMP_COLOR.set('#00ffff');
+  rangeMesh.setColorAt(index, TEMP_COLOR);
+};
+
+const updateTowerMuzzle = (
+  index: number,
+  tower: TowerEntity,
+  dummy: THREE.Object3D,
+  muzzleMesh: THREE.InstancedMesh | undefined,
+  colorObj: THREE.Color,
+  angle: number,
+  firePulse: number,
+  reducedMotion: boolean,
+  attenuation: EffectAttenuation,
+) => {
+  if (muzzleMesh == null) return;
+  if (reducedMotion || firePulse <= 0) {
+    muzzleMesh.setMatrixAt(index, ZERO_MATRIX);
+    return;
+  }
+
+  const signature = MUZZLE_SIGNATURES[tower.type];
+  const pulseScale = 0.45 + 0.55 * firePulse;
+  const scale = signature.scale;
+  dummy.position.set(
+    tower.position[0] + Math.sin(angle) * signature.offset,
+    tower.position[1] + TURRET_CENTER_Y,
+    tower.position[2] + Math.cos(angle) * signature.offset,
+  );
+  dummy.rotation.set(0, angle, 0);
+  dummy.scale.set(
+    scale[0] * attenuation.sizeScale * pulseScale,
+    scale[1] * attenuation.sizeScale * pulseScale,
+    scale[2] * attenuation.sizeScale * pulseScale,
+  );
+  dummy.updateMatrix();
+  muzzleMesh.setMatrixAt(index, dummy.matrix);
+
+  TEMP_COLOR.copy(colorObj).multiplyScalar(
+    signature.intensity * (0.4 + 1.6 * firePulse) * attenuation.intensityScale,
+  );
+  muzzleMesh.setColorAt(index, TEMP_COLOR);
+};
+
+export interface InstancedTowersProps {
+  /** Quality-driven effect density in the [0, 1] range (defaults to full density). */
+  effectDensity?: number;
+}
+
+export const InstancedTowers: React.FC<InstancedTowersProps> = ({ effectDensity = 1 }) => {
   const { setSelectedEntityId, selectedEntityId, gameState } = useGameUi();
   const reducedMotion = usePrefersReducedMotion();
+  const attenuation = resolveEffectAttenuation(effectDensity, reducedMotion);
+  const pulseStrength = reducedMotion ? 0 : attenuation.sizeScale;
   const [geometry, setGeometry] = useState<{
     base: THREE.BufferGeometry;
     turrets: THREE.BufferGeometry[];
@@ -79,13 +206,6 @@ export const InstancedTowers: React.FC = () => {
   const colorCache = useRef<Map<string, THREE.Color>>(new Map());
   const lastFiredByIdRef = useRef<Map<string, number>>(new Map());
   const firePulseByIdRef = useRef<Map<string, number>>(new Map());
-
-  const getCachedColor = (colorStr: string) => {
-    if (!colorCache.current.has(colorStr)) {
-      colorCache.current.set(colorStr, new THREE.Color(colorStr));
-    }
-    return colorCache.current.get(colorStr)!;
-  };
 
   useEffect(() => {
     const base = createComplexTowerBase();
@@ -103,74 +223,75 @@ export const InstancedTowers: React.FC = () => {
     compactKeys: TURRET_TYPES,
     updateInstance: (i, tower, dummy, meshes, { time, delta, alpha, renderState }) => {
       const baseColor = TOWER_CONFIGS[tower.type].color;
-      const colorObj = getCachedColor(baseColor);
+      const colorObj = getCachedColor(colorCache.current, baseColor);
 
-      const prevLastFired = lastFiredByIdRef.current.get(tower.id);
-      let firePulse = firePulseByIdRef.current.get(tower.id) ?? 0;
-      if (prevLastFired !== undefined && tower.lastFired !== prevLastFired) {
-        firePulse = 1;
-      }
-      lastFiredByIdRef.current.set(tower.id, tower.lastFired);
-      const nextPulse =
-        firePulse > 0 ? Math.max(0, firePulse - (delta ?? 0.016) * FIRE_PULSE_DECAY_RATE) : 0;
-      firePulseByIdRef.current.set(tower.id, nextPulse);
+      const firePulse = advanceTowerPulse(
+        tower,
+        lastFiredByIdRef.current,
+        firePulseByIdRef.current,
+        delta ?? 0.016,
+      );
 
       // Base
-      updateTowerBase(i, tower, dummy, meshes.base, colorObj, selectedEntityId, firePulse);
+      updateTowerBase(
+        i,
+        tower,
+        dummy,
+        meshes.base,
+        colorObj,
+        selectedEntityId,
+        firePulse,
+        pulseStrength,
+      );
+
+      const angle = resolveTowerAimAngle(tower, renderState, alpha, time);
 
       // Turret
       const turret = meshes[tower.type];
       if (turret) {
         const turretIndex = turret.count++;
         dummy.position.set(tower.position[0], tower.position[1], tower.position[2]);
-        dummy.position.y += 0.8;
-        const recoilScale = reducedMotion ? 1 : 1 + firePulse * 0.22;
+        dummy.position.y += TURRET_CENTER_Y;
+        const recoil = MUZZLE_SIGNATURES[tower.type].recoil;
+        const recoilScale = reducedMotion ? 1 : 1 + firePulse * recoil * attenuation.sizeScale;
         const scale = (0.5 + tower.level * 0.1) * recoilScale;
         dummy.scale.set(scale, scale, scale);
-        const target = renderState.enemiesById.get(tower.targetId ?? '');
-        const previous = target
-          ? (renderState.previousEnemyPositions.get(target.id) ?? target.position)
-          : undefined;
-        const angle =
-          target && previous
-            ? Math.atan2(
-                lerp(previous[0], target.position[0], alpha) - tower.position[0],
-                lerp(previous[2], target.position[2], alpha) - tower.position[2],
-              )
-            : time * 0.35;
         dummy.rotation.set(0, angle, 0);
         dummy.updateMatrix();
         turret.setMatrixAt(turretIndex, dummy.matrix);
 
-        TEMP_COLOR.copy(colorObj).multiplyScalar(2.5 + firePulse * 3.0);
+        TEMP_COLOR.copy(colorObj).multiplyScalar(2.5 + firePulse * 3.0 * pulseStrength);
         turret.setColorAt(turretIndex, TEMP_COLOR);
       }
 
       // Ring
-      updateTowerRing(i, tower, dummy, meshes.ring, colorObj, time, firePulse, reducedMotion);
+      updateTowerRing(
+        i,
+        tower,
+        dummy,
+        meshes.ring,
+        colorObj,
+        time,
+        firePulse,
+        reducedMotion,
+        pulseStrength,
+      );
 
       // Range
-      if (meshes.range != null) {
-        const rangeMesh = meshes.range;
-        // default to empty matrix
-        rangeMesh.setMatrixAt(i, ZERO_MATRIX);
+      updateTowerRange(i, tower, dummy, meshes.range, selectedEntityId, gameState);
 
-        if (tower.id === selectedEntityId) {
-          const stats = getTowerStats(tower.type, tower.level, {
-            upgrades: gameState.upgrades,
-            metaUpgrades: gameState.metaProgression?.upgrades,
-            activeSynergies: tower.activeSynergies,
-          });
-          dummy.position.set(tower.position[0], tower.position[1], tower.position[2]);
-          dummy.position.y += 0.1;
-          dummy.rotation.set(Math.PI / 2, 0, 0);
-          dummy.scale.set(stats.range, stats.range, 1);
-          dummy.updateMatrix();
-          rangeMesh.setMatrixAt(i, dummy.matrix);
-          TEMP_COLOR.set('#00ffff');
-          rangeMesh.setColorAt(i, TEMP_COLOR);
-        }
-      }
+      // Muzzle flash (zero matrix when idle, suppressed under reduced motion)
+      updateTowerMuzzle(
+        i,
+        tower,
+        dummy,
+        meshes.muzzle,
+        colorObj,
+        angle,
+        firePulse,
+        reducedMotion,
+        attenuation,
+      );
     },
   });
 
@@ -229,6 +350,16 @@ export const InstancedTowers: React.FC = () => {
       >
         <torusGeometry args={[1, 0.05, 8, 64]} />
         <meshBasicMaterial color="#00ffff" transparent opacity={0.3} depthWrite={false} />
+      </instancedMesh>
+
+      <instancedMesh
+        ref={setMeshRef('muzzle')}
+        args={[undefined, undefined, 100]}
+        raycast={() => null}
+        frustumCulled={false}
+      >
+        <octahedronGeometry args={[0.5, 0]} />
+        <meshBasicMaterial vertexColors toneMapped={false} depthWrite={false} />
       </instancedMesh>
     </group>
   );

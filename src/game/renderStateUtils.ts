@@ -196,6 +196,7 @@ export const syncRenderState = (
       progress: proj.progress,
       damage: proj.damage,
       color: proj.color,
+      weaponType: proj.weaponType,
     });
   }
   for (const id of renderState.projectilePositions.keys()) {

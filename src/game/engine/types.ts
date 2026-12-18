@@ -50,6 +50,7 @@ export interface EngineProjectile {
   progress: number;
   damage: number;
   color: string;
+  weaponType?: TowerType;
   freezeDuration?: number;
   splashRadius?: number;
   lastTargetPosition?: EngineVector3;

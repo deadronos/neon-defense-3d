@@ -18,6 +18,7 @@ import {
   toProjectileEntity,
   toTowerEntity,
 } from '../../game/transforms';
+import { TowerType } from '../../types';
 
 const pathWaypoints: EngineVector2[] = MAP_LAYOUTS[0].map((_row, z) => [0, z] as EngineVector2);
 
@@ -79,6 +80,12 @@ describe('transforms', () => {
     };
     const ent = toProjectileEntity(projectile, enemiesById, pathWaypoints);
     expect(ent.position.length).toBe(3);
+    expect(ent.weaponType).toBeUndefined();
+
+    const sniperProjectile: EngineProjectile = { ...projectile, weaponType: TowerType.Sniper };
+    expect(toProjectileEntity(sniperProjectile, enemiesById, pathWaypoints).weaponType).toBe(
+      TowerType.Sniper,
+    );
   });
 
   it('toTowerEntity converts engine tower and computes world position', () => {

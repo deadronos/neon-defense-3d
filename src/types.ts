@@ -175,6 +175,8 @@ export interface ProjectileEntity {
   damage: number;
   /** Color of the projectile. */
   color: string;
+  /** Tower type that fired the projectile; renderer falls back to Basic when absent. */
+  weaponType?: TowerType;
 }
 
 /**

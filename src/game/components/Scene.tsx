@@ -46,10 +46,10 @@ export const SceneContent = () => {
 
       <group position={[offsetX, 0, offsetZ]}>
         <SynergyLinks />
-        <InstancedTowers />
+        <InstancedTowers effectDensity={qualityProfile.particleDensity} />
         {qualityProfile.enableTrails ? <InstancedTrails /> : null}
         <InstancedEnemies />
-        <InstancedProjectiles />
+        <InstancedProjectiles effectDensity={qualityProfile.particleDensity} />
         <InstancedExplosions
           remove={removeEffect}
           particleDensity={qualityProfile.particleDensity}

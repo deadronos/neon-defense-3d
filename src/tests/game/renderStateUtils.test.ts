@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import type { EngineState } from '../../game/engine/types';
 import { TILE_SIZE, MAP_LAYOUTS } from '../../game/maps/mapLayouts';
 import { createInitialRenderState, syncRenderState } from '../../game/renderStateUtils';
-import { SynergyType } from '../../types';
+import { SynergyType, TowerType } from '../../types';
 import type { EnemyConfig, EnemyTypeName } from '../../types';
 
 const pathWaypoints = MAP_LAYOUTS[0]
@@ -208,4 +208,47 @@ describe('renderStateUtils.syncRenderState', () => {
     );
     expect(renderState.enemies[0].hitFlash).toBe(1);
   });
+});
+
+it('propagates projectile weaponType and tolerates legacy projectiles', () => {
+  const renderState = createInitialRenderState();
+  const baseState: EngineState = {
+    enemies: [],
+    towers: [],
+    projectiles: [
+      {
+        id: 'p-typed',
+        origin: [0, 0, 0],
+        targetId: 'missing',
+        speed: 1,
+        progress: 0.5,
+        damage: 10,
+        color: '#fff',
+        weaponType: TowerType.Cryo,
+        lastTargetPosition: [10, 0, 0],
+      },
+    ],
+    effects: [],
+    wave: null,
+    idCounters: { enemy: 0, tower: 0, projectile: 0, effect: 0 },
+    pendingEvents: [],
+  };
+  const context = {
+    enemyTypeMap: new Map<EnemyTypeName, EnemyConfig>(),
+    pathWaypoints,
+    tileSize: TILE_SIZE,
+  };
+
+  syncRenderState(baseState, renderState, context);
+  expect(renderState.projectiles[0].weaponType).toBe(TowerType.Cryo);
+
+  syncRenderState(
+    {
+      ...baseState,
+      projectiles: [{ ...baseState.projectiles[0], id: 'p-legacy', weaponType: undefined }],
+    },
+    renderState,
+    context,
+  );
+  expect(renderState.projectiles[0].weaponType).toBeUndefined();
 });
