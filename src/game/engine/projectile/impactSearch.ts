@@ -1,4 +1,4 @@
-import { MAP_HEIGHT, MAP_WIDTH } from '../../maps/mapLayouts';
+import { DEFAULT_MAP_HEIGHT, DEFAULT_MAP_WIDTH } from '../../maps/mapDefinition';
 import { distanceSquaredXZ } from '../math';
 import { writeEnemyWorldPosition } from '../selectors';
 import { forEachNearbyEnemy } from '../spatial';
@@ -11,6 +11,8 @@ export interface ImpactContext {
   spatialGrid?: SpatialGrid;
   pathWaypoints: readonly EngineVector2[];
   tileSize: number;
+  mapWidth?: number;
+  mapHeight?: number;
 }
 
 export const ensureEnemyPosition = (enemy: EngineEnemy, context: ImpactContext): EngineVector3 => {
@@ -42,8 +44,8 @@ export const findTargetsInSplash = (
       impactPos,
       splashRadius,
       tileSize,
-      MAP_WIDTH,
-      MAP_HEIGHT,
+      context.mapWidth ?? DEFAULT_MAP_WIDTH,
+      context.mapHeight ?? DEFAULT_MAP_HEIGHT,
       (enemy) => {
         const pos = ensureEnemyPosition(enemy, context);
         const distSq = distanceSquaredXZ(impactPos, pos);

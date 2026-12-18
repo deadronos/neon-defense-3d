@@ -1,7 +1,7 @@
 import { ProjectileBehavior } from '../../types';
 import type { TargetingMode, TowerType } from '../../types';
 import { TOWER_CONFIGS } from '../config/towerConfigs';
-import { MAP_HEIGHT, MAP_WIDTH } from '../maps/mapLayouts';
+import { DEFAULT_MAP_HEIGHT, DEFAULT_MAP_WIDTH } from '../maps/mapDefinition';
 import { getTowerStats } from '../utils';
 
 import { resetEnemyPositionsCache } from './cacheUtils';
@@ -27,6 +27,8 @@ import type {
 
 export interface StepTowersOptions {
   tileSize?: number;
+  mapWidth?: number;
+  mapHeight?: number;
 }
 
 interface TargetSelection {
@@ -138,6 +140,8 @@ const selectTowerTarget = (params: {
   stickyTargetId: string | undefined;
   pathWaypoints: readonly EngineVector2[];
   tileSize: number;
+  mapWidth: number;
+  mapHeight: number;
   enemyPositions: Map<string, EngineMutableVector3> | undefined;
   scratchEnemyPos: EngineMutableVector3;
 }): boolean => {
@@ -150,6 +154,8 @@ const selectTowerTarget = (params: {
     stickyTargetId,
     pathWaypoints,
     tileSize,
+    mapWidth,
+    mapHeight,
     enemyPositions,
     scratchEnemyPos,
   } = params;
@@ -161,7 +167,7 @@ const selectTowerTarget = (params: {
   let selectedTargetId: string | undefined;
   let selectedTargetEnemy: EngineEnemy | undefined;
 
-  forEachNearbyEnemy(spatialGrid, towerPos, range, tileSize, MAP_WIDTH, MAP_HEIGHT, (enemy) => {
+  forEachNearbyEnemy(spatialGrid, towerPos, range, tileSize, mapWidth, mapHeight, (enemy) => {
     if (foundSticky) return;
 
     const position =
@@ -210,6 +216,8 @@ const prepareSpatialGrid = (
   enemies: EngineEnemy[],
   pathWaypoints: readonly EngineVector2[],
   tileSize: number,
+  mapWidth: number,
+  mapHeight: number,
   scratchEnemyPos: EngineMutableVector3,
   cache?: EngineCache,
 ): SpatialGrid | undefined => {
@@ -226,8 +234,8 @@ const prepareSpatialGrid = (
           enemies,
           pathWaypoints,
           tileSize,
-          undefined,
-          undefined,
+          mapWidth,
+          mapHeight,
           cache?.spatialGrid,
           scratchEnemyPos,
           enemyPositions,
@@ -348,6 +356,8 @@ interface SingleTowerStepContext {
   deltaMs: number;
   nowMs: number;
   tileSize: number;
+  mapWidth: number;
+  mapHeight: number;
   spatialGrid: SpatialGrid | undefined;
   pathWaypoints: readonly EngineVector2[];
   upgrades: EngineTickContext['upgrades'];
@@ -401,6 +411,8 @@ const stepSingleTower = (
       stickyTargetId: modeChanged ? undefined : tower.targetId,
       pathWaypoints: params.pathWaypoints,
       tileSize,
+      mapWidth: params.mapWidth,
+      mapHeight: params.mapHeight,
       enemyPositions: params.enemyPositions,
       scratchEnemyPos: params.scratchEnemyPos,
     });
@@ -448,6 +460,8 @@ export const stepTowers = (
   cache?: EngineCache,
 ): EngineTickResult => {
   const tileSize = options.tileSize ?? DEFAULT_TILE_SIZE;
+  const mapWidth = options.mapWidth ?? DEFAULT_MAP_WIDTH;
+  const mapHeight = options.mapHeight ?? DEFAULT_MAP_HEIGHT;
   const events: EngineEvents = { immediate: [], deferred: [] };
 
   let nextProjectileCounter = state.idCounters.projectile;
@@ -468,6 +482,8 @@ export const stepTowers = (
     state.enemies,
     pathWaypoints,
     tileSize,
+    mapWidth,
+    mapHeight,
     scratchEnemyPos,
     cache,
   );
@@ -477,6 +493,8 @@ export const stepTowers = (
     deltaMs,
     nowMs: context.nowMs,
     tileSize,
+    mapWidth,
+    mapHeight,
     spatialGrid,
     pathWaypoints,
     upgrades: context.upgrades,

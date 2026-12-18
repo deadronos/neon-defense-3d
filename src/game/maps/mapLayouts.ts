@@ -40,10 +40,16 @@ const MAP_3 = [
 
 export const MAP_LAYOUTS = [MAP_1, MAP_2, MAP_3];
 
-/** The width of the map grid. */
-// Assuming all maps have same dimensions
+/**
+ * The width of the default classic map grid.
+ * @deprecated Use `MapDefinition.width` or `getLayoutDimensions(layout).width` instead.
+ */
+// Assuming all classic maps have same dimensions
 export const MAP_WIDTH = MAP_LAYOUTS[0][0].length;
-/** The height of the map grid. */
+/**
+ * The height of the default classic map grid.
+ * @deprecated Use `MapDefinition.height` or `getLayoutDimensions(layout).height` instead.
+ */
 export const MAP_HEIGHT = MAP_LAYOUTS[0].length;
 /** The size of each tile in world units. */
 export const TILE_SIZE = 2; // World units per tile

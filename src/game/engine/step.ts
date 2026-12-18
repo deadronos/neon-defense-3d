@@ -57,6 +57,8 @@ export interface StepEngineOptions {
   roguePhase?: number;
   runSeed?: string;
   tileSize?: number;
+  mapWidth?: number;
+  mapHeight?: number;
   upgrades?: UpgradeLevels;
   metaUpgrades?: MetaUpgradeLevels;
 }
@@ -89,7 +91,13 @@ export const stepEngine = (
   workingState = applyEnginePatch(workingState, enemyResult.patch);
   patch = mergePatch(patch, enemyResult.patch);
 
-  const towerResult = stepTowers(workingState, pathWaypoints, context, { tileSize }, cache);
+  const towerResult = stepTowers(
+    workingState,
+    pathWaypoints,
+    context,
+    { tileSize, mapWidth: options.mapWidth, mapHeight: options.mapHeight },
+    cache,
+  );
   workingState = applyEnginePatch(workingState, towerResult.patch);
   patch = mergePatch(patch, towerResult.patch);
 
@@ -100,6 +108,8 @@ export const stepEngine = (
     {
       tileSize,
       greedMultiplier: options.greedMultiplier,
+      mapWidth: options.mapWidth,
+      mapHeight: options.mapHeight,
     },
     cache,
   );

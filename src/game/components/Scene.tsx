@@ -6,10 +6,12 @@ import * as THREE from 'three';
 
 import { useGameCallbacks, useUiSelector } from '../gameContexts';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
-import { MAP_WIDTH, MAP_HEIGHT, TILE_SIZE } from '../maps/mapLayouts';
+import { computeMapOriginOffset } from '../maps/mapDefinition';
+import { TILE_SIZE } from '../maps/mapLayouts';
 import { useAdaptiveQualityStore } from '../perf/adaptiveQualityStore';
 import { resolveEffectiveQualityProfile } from '../perf/dprTuning';
 import { RogueliteManager } from '../RogueliteManager';
+import { resolveActiveMap } from '../runtimeSync';
 import { StarField } from '../StarField';
 
 import { InstancedExplosions } from './Effects';
@@ -27,6 +29,8 @@ export const SceneContent = () => {
   const { removeEffect } = useGameCallbacks();
   const graphicsQuality = useUiSelector((state) => state.ui.graphicsQuality);
   const selectedEntityId = useUiSelector((state) => state.ui.selectedEntityId);
+  const currentMapIndex = useUiSelector((state) => state.ui.currentMapIndex);
+  const customMapLayout = useUiSelector((state) => state.ui.customMapLayout);
   const reducedMotion = usePrefersReducedMotion();
   const adaptiveTier = useAdaptiveQualityStore((state) => state.tier);
   const qualityProfile = React.useMemo(
@@ -39,8 +43,11 @@ export const SceneContent = () => {
   const bloomIntensity = qualityProfile.tier === 'high' ? 1.5 : 1.0;
   const bloomRadius = qualityProfile.tier === 'high' ? 0.6 : 0.4;
 
-  const offsetX = (-MAP_WIDTH * TILE_SIZE) / 2 + TILE_SIZE / 2;
-  const offsetZ = (-MAP_HEIGHT * TILE_SIZE) / 2 + TILE_SIZE / 2;
+  const activeMap = React.useMemo(
+    () => resolveActiveMap({ currentMapIndex, customMapLayout }),
+    [currentMapIndex, customMapLayout],
+  );
+  const [offsetX, offsetZ] = computeMapOriginOffset(activeMap.width, activeMap.height, TILE_SIZE);
 
   return (
     <>

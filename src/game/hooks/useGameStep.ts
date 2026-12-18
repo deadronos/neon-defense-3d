@@ -17,6 +17,7 @@ import { getMetaBonuses } from '../metaProgression';
 import { calculateGreedMultiplier } from '../progression';
 import { collectFeedbackCues, enqueueFeedbackCues } from '../render/feedback';
 import { syncRenderState } from '../renderStateUtils';
+import { resolveActiveMap } from '../runtimeSync';
 import type { RenderStateStoreState } from '../stores/renderStateStore';
 import type { RuntimeAction, RuntimeState } from '../stores/runtimeReducer';
 import type { buildEnemyTypeMap } from '../transforms';
@@ -98,6 +99,7 @@ export const useGameStep = ({
         killStreakRef.current = createInitialKillStreakState();
       }
       const rng = resolveRunRng(rngRef, ui.runSeed, ui.sessionNonce);
+      const activeMap = resolveActiveMap(ui);
 
       const result = stepEngine(
         snapshot.engine,
@@ -105,6 +107,8 @@ export const useGameStep = ({
         { deltaMs, nowMs, rng },
         {
           tileSize: TILE_SIZE,
+          mapWidth: activeMap.width,
+          mapHeight: activeMap.height,
           greedMultiplier,
           currentMoney: ui.money,
           upgrades: ui.upgrades,

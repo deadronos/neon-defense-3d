@@ -1,6 +1,8 @@
 import type { WaveArchetypeId, WavePreview } from './game/engine/waveDirector';
 import type { MetaProgressionState } from './game/metaProgression';
 
+export type { MapDefinition, MapSize, TileModifierEntry } from './game/maps/mapDefinition';
+
 /**
  * Represents a 2D vector as a tuple of [x, y] coordinates.
  */
