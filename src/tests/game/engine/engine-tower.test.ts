@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { TOWER_CONFIGS } from '../../../game/config/towerConfigs';
 import { distanceSquaredXZ } from '../../../game/engine/math';
+import { computeBallisticImpactPosition } from '../../../game/engine/projectile/lead';
 import { createInitialEngineState } from '../../../game/engine/state';
 import { computeStrongestScore, stepTowers } from '../../../game/engine/tower';
 import type {
@@ -13,7 +14,7 @@ import type {
   EngineState,
 } from '../../../game/engine/types';
 import { createInitialRuntimeState, runtimeReducer } from '../../../game/stores/runtimeReducer';
-import { TowerType } from '../../../types';
+import { ProjectileBehavior, TowerType } from '../../../types';
 
 /* eslint-disable max-lines-per-function */
 
@@ -1031,5 +1032,140 @@ describe('engine stepTowers', () => {
       { tileSize: 1 },
     );
     expect(ratioResult.patch.projectiles?.[0]?.targetId).toBe('full-drone');
+  });
+
+  it('assigns per-tower projectile speed, behavior, and ballistic parameters', () => {
+    const types = [
+      TowerType.Basic,
+      TowerType.Rapid,
+      TowerType.Sniper,
+      TowerType.Cryo,
+      TowerType.Missile,
+    ] as const;
+
+    const state = setupTowerTest(
+      types.map((type, index) => ({
+        id: `tower-${index}`,
+        type,
+        level: 1,
+        gridPosition: [0, 0] as [number, number],
+        lastFired: 0,
+      })),
+      [
+        {
+          id: 'enemy-1',
+          type: 'Drone',
+          pathIndex: 0,
+          progress: 0,
+          hp: 1000,
+          speed: 2.5,
+        },
+      ],
+    );
+
+    const result = stepTowers(
+      state,
+      path,
+      { deltaMs: 16, nowMs: 3000, rng: () => 0.5 },
+      { tileSize: 2 },
+    );
+
+    const byWeapon = new Map(
+      (result.patch.projectiles ?? []).map((proj) => [proj.weaponType, proj] as const),
+    );
+
+    expect(byWeapon.get(TowerType.Basic)?.speed).toBe(
+      TOWER_CONFIGS[TowerType.Basic].projectileSpeed,
+    );
+    expect(byWeapon.get(TowerType.Basic)?.behavior).toBe(ProjectileBehavior.Homing);
+    expect(byWeapon.get(TowerType.Basic)?.impactPosition).toBeUndefined();
+
+    expect(byWeapon.get(TowerType.Rapid)?.speed).toBe(
+      TOWER_CONFIGS[TowerType.Rapid].projectileSpeed,
+    );
+    expect(byWeapon.get(TowerType.Rapid)?.behavior).toBe(ProjectileBehavior.Homing);
+
+    expect(byWeapon.get(TowerType.Sniper)?.speed).toBe(
+      TOWER_CONFIGS[TowerType.Sniper].projectileSpeed,
+    );
+    expect(byWeapon.get(TowerType.Sniper)?.behavior).toBe(ProjectileBehavior.Hitscan);
+
+    expect(byWeapon.get(TowerType.Cryo)?.speed).toBe(TOWER_CONFIGS[TowerType.Cryo].projectileSpeed);
+    expect(byWeapon.get(TowerType.Cryo)?.behavior).toBe(ProjectileBehavior.Homing);
+
+    const missile = byWeapon.get(TowerType.Missile);
+    expect(missile?.speed).toBe(TOWER_CONFIGS[TowerType.Missile].projectileSpeed);
+    expect(missile?.behavior).toBe(ProjectileBehavior.Ballistic);
+    expect(missile?.splashFalloffMin).toBe(TOWER_CONFIGS[TowerType.Missile].splashFalloffMin);
+    expect(missile?.hitRadius).toBe(TOWER_CONFIGS[TowerType.Missile].hitRadius);
+    expect(missile?.impactPosition).toBeDefined();
+    expect(missile?.impactPosition?.[0]).toBeGreaterThan(0);
+    expect(missile?.impactPosition?.[1]).toBe(1);
+  });
+
+  it('computes deterministic predictive lead along straight and corner paths', () => {
+    const straightPath: EngineVector2[] = [
+      [0, 0],
+      [20, 0],
+    ];
+    const movingEnemy: EngineEnemy = {
+      id: 'e1',
+      type: 'Drone',
+      pathIndex: 0,
+      progress: 0.25, // x = 5 with tileSize=1
+      hp: 100,
+      speed: 3,
+    };
+    const predicted = computeBallisticImpactPosition({
+      origin: [5, 2, 2],
+      enemy: movingEnemy,
+      enemyPos: [5, 1, 0],
+      projectileSpeed: 13,
+      pathWaypoints: straightPath,
+      tileSize: 1,
+    });
+    expect(predicted[0]).toBeGreaterThan(5);
+    expect(predicted[1]).toBe(1);
+    expect(predicted[2]).toBe(0);
+
+    // Frozen target receives shorter predictive lead.
+    const frozenPredicted = computeBallisticImpactPosition({
+      origin: [5, 2, 2],
+      enemy: { ...movingEnemy, frozen: 2 },
+      enemyPos: [5, 1, 0],
+      projectileSpeed: 13,
+      pathWaypoints: straightPath,
+      tileSize: 1,
+    });
+    expect(frozenPredicted[0]).toBeGreaterThan(5);
+    expect(frozenPredicted[0]).toBeLessThan(predicted[0]);
+
+    // Corner turn: enemy near end of segment [0,0]->[2,0] turns onto [2,0]->[2,10].
+    const cornerPath: EngineVector2[] = [
+      [0, 0],
+      [2, 0],
+      [2, 10],
+    ];
+    const cornerPredicted = computeBallisticImpactPosition({
+      origin: [0, 2, 4],
+      enemy: { id: 'e2', type: 'Scout', pathIndex: 0, progress: 0.9, hp: 50, speed: 4.5 },
+      enemyPos: [1.8, 1, 0],
+      projectileSpeed: 13,
+      pathWaypoints: cornerPath,
+      tileSize: 1,
+    });
+    expect(cornerPredicted[0]).toBeCloseTo(2, 5);
+    expect(cornerPredicted[2]).toBeGreaterThan(0);
+
+    // Clamps cleanly at the final waypoint instead of overshooting off the path.
+    const clamped = computeBallisticImpactPosition({
+      origin: [0, 2, 0],
+      enemy: { id: 'e3', type: 'Scout', pathIndex: 0, progress: 0.99, hp: 50, speed: 10 },
+      enemyPos: [19.8, 1, 0],
+      projectileSpeed: 13,
+      pathWaypoints: straightPath,
+      tileSize: 1,
+    });
+    expect(clamped).toEqual([20, 1, 0]);
   });
 });

@@ -18,9 +18,9 @@ export interface StepEnemiesOptions {
 const DEFAULT_TILE_SIZE = 2;
 
 /** Speed multiplier when an enemy is frozen (50% speed). */
-const FROZEN_SPEED_MULTIPLIER = 0.5;
+export const FROZEN_SPEED_MULTIPLIER = 0.5;
 /** Speed multiplier during dash ability (3x normal speed). */
-const DASH_SPEED_MULTIPLIER = 3;
+export const DASH_SPEED_MULTIPLIER = 3;
 /** Duration of the dash ability in seconds. */
 const DASH_DURATION_SECONDS = 0.5;
 /** Cooldown between enemy dash abilities in seconds. */

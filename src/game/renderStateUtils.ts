@@ -1,3 +1,4 @@
+import { ProjectileBehavior } from '../types';
 import type {
   EffectEntity,
   EnemyEntity,
@@ -199,8 +200,11 @@ export const syncRenderState = (
       previousProjectilePositions.set(proj.id, lastPos);
     }
     const target = renderState.enemiesById.get(proj.targetId);
-    // Keep interpolating toward the last known position when the target disappears.
-    const targetPosition = target?.position ?? proj.lastTargetPosition;
+    // Ballistic projectiles fly to their fixed impactPosition; homing projectiles track target.
+    const targetPosition =
+      proj.behavior === ProjectileBehavior.Ballistic && proj.impactPosition
+        ? proj.impactPosition
+        : (target?.position ?? proj.lastTargetPosition);
     const pos: Position3 = targetPosition
       ? ([
           lerp(proj.origin[0], targetPosition[0], proj.progress),
@@ -225,6 +229,8 @@ export const syncRenderState = (
       damage: proj.damage,
       color: proj.color,
       weaponType: proj.weaponType,
+      behavior: proj.behavior,
+      impactPosition: proj.impactPosition,
     });
   }
   for (const id of renderState.projectilePositions.keys()) {

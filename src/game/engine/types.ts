@@ -2,6 +2,7 @@ import type {
   ActiveSynergy,
   EffectKind,
   EnemyTypeName,
+  ProjectileBehavior,
   TargetingMode,
   TowerType,
   UpgradeLevels,
@@ -57,6 +58,10 @@ export interface EngineProjectile {
   damage: number;
   color: string;
   weaponType?: TowerType;
+  behavior?: ProjectileBehavior;
+  impactPosition?: EngineVector3;
+  hitRadius?: number;
+  splashFalloffMin?: number;
   freezeDuration?: number;
   splashRadius?: number;
   lastTargetPosition?: EngineVector3;

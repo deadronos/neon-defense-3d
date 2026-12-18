@@ -105,12 +105,15 @@ export const toProjectileEntity = (
     id: projectile.id,
     startPos: projectile.origin,
     position: pos,
+    lastTargetPosition: projectile.lastTargetPosition,
     targetId: projectile.targetId,
     speed: projectile.speed,
     progress: projectile.progress,
     damage: projectile.damage,
     color: projectile.color,
     weaponType: projectile.weaponType,
+    behavior: projectile.behavior,
+    impactPosition: projectile.impactPosition,
   };
 };
 

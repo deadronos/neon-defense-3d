@@ -1,5 +1,5 @@
 import { MAP_HEIGHT, MAP_WIDTH } from '../../maps/mapLayouts';
-import { distanceSquared } from '../math';
+import { distanceSquaredXZ } from '../math';
 import { writeEnemyWorldPosition } from '../selectors';
 import { forEachNearbyEnemy } from '../spatial';
 import type { SpatialGrid } from '../spatial';
@@ -31,7 +31,7 @@ export const findTargetsInSplash = (
   splashRadius: number,
   enemies: readonly EngineEnemy[],
   context: ImpactContext,
-  callback: (enemy: EngineEnemy) => void,
+  callback: (enemy: EngineEnemy, distanceXZ: number) => void,
 ) => {
   const splashRadiusSquared = splashRadius ** 2;
   const { spatialGrid, tileSize } = context;
@@ -46,16 +46,18 @@ export const findTargetsInSplash = (
       MAP_HEIGHT,
       (enemy) => {
         const pos = ensureEnemyPosition(enemy, context);
-        if (distanceSquared(impactPos, pos) <= splashRadiusSquared) {
-          callback(enemy);
+        const distSq = distanceSquaredXZ(impactPos, pos);
+        if (distSq <= splashRadiusSquared) {
+          callback(enemy, Math.sqrt(distSq));
         }
       },
     );
   } else {
     for (const enemy of enemies) {
       const pos = ensureEnemyPosition(enemy, context);
-      if (distanceSquared(impactPos, pos) <= splashRadiusSquared) {
-        callback(enemy);
+      const distSq = distanceSquaredXZ(impactPos, pos);
+      if (distSq <= splashRadiusSquared) {
+        callback(enemy, Math.sqrt(distSq));
       }
     }
   }

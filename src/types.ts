@@ -156,6 +156,20 @@ export interface EnemyEntity {
 }
 
 /**
+ * Closed union of projectile flight and hit resolution behaviors.
+ */
+export const ProjectileBehavior = {
+  /** Tracks the live target position until impact. */
+  Homing: 'homing',
+  /** Aims at a fixed predictive impact position without mid-flight tracking. */
+  Ballistic: 'ballistic',
+  /** Resolves impact immediately on the locked target without flight delay. */
+  Hitscan: 'hitscan',
+} as const;
+
+export type ProjectileBehavior = (typeof ProjectileBehavior)[keyof typeof ProjectileBehavior];
+
+/**
  * Represents an active projectile entity.
  */
 export interface ProjectileEntity {
@@ -179,6 +193,10 @@ export interface ProjectileEntity {
   color: string;
   /** Tower type that fired the projectile; renderer falls back to Basic when absent. */
   weaponType?: TowerType;
+  /** Flight/resolution behavior of the projectile. */
+  behavior?: ProjectileBehavior;
+  /** Fixed world impact position for ballistic projectiles. */
+  impactPosition?: Position3;
 }
 
 /**
@@ -210,6 +228,14 @@ export interface TowerConfig {
   cooldown: number;
   color: string;
   description: string;
+  /** Projectile flight speed in world units per second. */
+  projectileSpeed: number;
+  /** Flight and impact resolution behavior. */
+  projectileBehavior: ProjectileBehavior;
+  /** Minimum damage multiplier at the outer edge of splashRadius (0..1). */
+  splashFalloffMin?: number;
+  /** Direct hit tolerance radius in XZ world units for non-splash ballistic shots. */
+  hitRadius?: number;
   freezeDuration?: number;
   splashRadius?: number;
 }

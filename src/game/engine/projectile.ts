@@ -1,9 +1,15 @@
-import { EffectKind } from '../../types';
+import { EffectKind, ProjectileBehavior } from '../../types';
 
 import { getOrCreateProjectileCaches, resetEnemyPositionsCache } from './cacheUtils';
 import type { EngineEvent } from './events';
+import { distanceSquaredXZ } from './math';
 import { createEffectIntent } from './projectile/effects';
-import { addHit, applyFreeze } from './projectile/hitResolution';
+import {
+  DEFAULT_BALLISTIC_HIT_RADIUS,
+  addHit,
+  applyFreeze,
+  computeSplashDamage,
+} from './projectile/hitResolution';
 import { ensureEnemyPosition, findTargetsInSplash } from './projectile/impactSearch';
 import type { ImpactContext } from './projectile/impactSearch';
 import type { EngineCache } from './step';
@@ -11,11 +17,12 @@ import type {
   EngineEffectIntent,
   EngineEnemy,
   EngineEvents,
+  EngineMutableVector3,
   EnginePatch,
+  EngineProjectile,
   EngineState,
   EngineTickContext,
   EngineTickResult,
-  EngineMutableVector3,
   EngineVector2,
   EngineVector3,
 } from './types';
@@ -195,7 +202,109 @@ const applyEnemyImpacts = (
   return { survivors, effects, killedEvents, nextEffectCounter };
 };
 
-/* eslint-disable complexity */
+const resolveLiveTargetPosition = (
+  target: EngineEnemy | undefined,
+  previous: EngineVector3 | undefined,
+  enemyPositions: ReadonlyMap<string, EngineMutableVector3>,
+  targetPositions: Map<string, EngineVector3>,
+  impactContext: ImpactContext,
+): EngineVector3 | undefined => {
+  if (!target) return undefined;
+  const shared = targetPositions.get(target.id);
+  if (shared) return shared;
+  const p = enemyPositions.get(target.id) ?? ensureEnemyPosition(target, impactContext);
+  const resolved: EngineVector3 =
+    previous && previous[0] === p[0] && previous[1] === p[1] && previous[2] === p[2]
+      ? previous
+      : [p[0], p[1], p[2]];
+  targetPositions.set(target.id, resolved);
+  return resolved;
+};
+
+interface ImpactResolutionParams {
+  projectile: EngineProjectile;
+  impactPos: EngineVector3;
+  target: EngineEnemy | undefined;
+  liveTargetPos: EngineVector3 | undefined;
+  enemies: readonly EngineEnemy[];
+  impactContext: ImpactContext;
+  hits: Map<string, number>;
+  freezeHits: Map<string, number>;
+  addedEffects: EngineEffectIntent[];
+  deferredEvents: EngineEvent[];
+  effectCounter: number;
+  nowSeconds: number;
+}
+
+const applySplashImpact = (
+  params: ImpactResolutionParams,
+): { effectCounter: number; totalDamage: number } => {
+  const {
+    projectile,
+    impactPos,
+    enemies,
+    impactContext,
+    hits,
+    freezeHits,
+    addedEffects,
+    deferredEvents,
+    nowSeconds,
+  } = params;
+  const splashRadius = projectile.splashRadius ?? 0;
+  const splash = createEffectIntent(
+    EffectKind.Splash,
+    params.effectCounter,
+    impactPos,
+    projectile.color,
+    splashRadius,
+    nowSeconds,
+    SPLASH_EFFECT_DURATION,
+  );
+  addedEffects.push(splash.effect);
+  deferredEvents.push({ type: 'EffectSpawned', effectId: splash.effect.id });
+
+  let totalDamage = 0;
+  findTargetsInSplash(impactPos, splashRadius, enemies, impactContext, (enemy, distanceXZ) => {
+    const damage = computeSplashDamage(
+      projectile.damage,
+      distanceXZ,
+      splashRadius,
+      projectile.splashFalloffMin,
+      projectile.behavior,
+    );
+    if (damage <= 0) return;
+    addHit(hits, enemy.id, damage);
+    applyFreeze(freezeHits, enemy.id, projectile.freezeDuration);
+    totalDamage += damage;
+  });
+
+  return { effectCounter: splash.newCounter, totalDamage };
+};
+
+const resolveProjectileHit = (
+  params: ImpactResolutionParams,
+): { effectCounter: number; totalDamage: number } => {
+  const { projectile, impactPos, target, liveTargetPos } = params;
+  if (projectile.splashRadius != null && projectile.splashRadius > 0) {
+    return applySplashImpact(params);
+  }
+  if (!target) {
+    return { effectCounter: params.effectCounter, totalDamage: 0 };
+  }
+  if (projectile.behavior === ProjectileBehavior.Ballistic) {
+    if (!liveTargetPos) {
+      return { effectCounter: params.effectCounter, totalDamage: 0 };
+    }
+    const hitRadius = projectile.hitRadius ?? DEFAULT_BALLISTIC_HIT_RADIUS;
+    if (distanceSquaredXZ(impactPos, liveTargetPos) > hitRadius * hitRadius) {
+      return { effectCounter: params.effectCounter, totalDamage: 0 };
+    }
+  }
+  addHit(params.hits, projectile.targetId, projectile.damage);
+  applyFreeze(params.freezeHits, projectile.targetId, projectile.freezeDuration);
+  return { effectCounter: params.effectCounter, totalDamage: projectile.damage };
+};
+
 export const stepProjectiles = (
   state: EngineState,
   pathWaypoints: readonly EngineVector2[],
@@ -206,6 +315,7 @@ export const stepProjectiles = (
   const tileSize = options.tileSize ?? DEFAULT_TILE_SIZE;
   const greedMultiplier = options.greedMultiplier ?? 1;
   const deltaSeconds = context.deltaMs / 1000;
+  const nowSeconds = context.nowMs / 1000;
 
   const events: EngineEvents = { immediate: [], deferred: [] };
 
@@ -249,73 +359,75 @@ export const stepProjectiles = (
 
   for (const projectile of state.projectiles) {
     const target = enemiesById.get(projectile.targetId);
-    let targetPos = projectile.lastTargetPosition ?? projectile.origin;
-    if (target) {
-      const p = enemyPositions.get(target.id) ?? ensureEnemyPosition(target, impactContext);
-      const previous = projectile.lastTargetPosition;
-      const shared = targetPositions.get(target.id);
-      if (shared) {
-        targetPos = shared;
-      } else {
-        targetPos =
-          previous && previous[0] === p[0] && previous[1] === p[1] && previous[2] === p[2]
-            ? previous
-            : [p[0], p[1], p[2]];
-        targetPositions.set(target.id, targetPos);
-      }
-    } else if (!projectile.lastTargetPosition) {
+    const liveTargetPos = resolveLiveTargetPosition(
+      target,
+      projectile.lastTargetPosition,
+      enemyPositions,
+      targetPositions,
+      impactContext,
+    );
+
+    if (projectile.behavior === ProjectileBehavior.Hitscan) {
+      const hitscanImpactPos =
+        projectile.impactPosition ?? liveTargetPos ?? projectile.lastTargetPosition;
+      if (!hitscanImpactPos) continue;
+      const resolved = resolveProjectileHit({
+        projectile,
+        impactPos: hitscanImpactPos,
+        target,
+        liveTargetPos,
+        enemies: state.enemies,
+        impactContext,
+        hits,
+        freezeHits,
+        addedEffects,
+        deferredEvents: events.deferred,
+        effectCounter: nextEffectCounter,
+        nowSeconds,
+      });
+      nextEffectCounter = resolved.effectCounter;
+      frameTotalDamage += resolved.totalDamage;
       continue;
     }
+
+    const isBallistic = projectile.behavior === ProjectileBehavior.Ballistic;
+    const destination = isBallistic
+      ? (projectile.impactPosition ?? projectile.lastTargetPosition ?? liveTargetPos)
+      : (liveTargetPos ?? projectile.lastTargetPosition);
+    if (!destination) continue;
+
     const dist = Math.hypot(
-      targetPos[0] - projectile.origin[0],
-      targetPos[1] - projectile.origin[1],
-      targetPos[2] - projectile.origin[2],
+      destination[0] - projectile.origin[0],
+      destination[1] - projectile.origin[1],
+      destination[2] - projectile.origin[2],
     );
     const progressRate = dist > 0 ? projectile.speed / dist : 1;
-
     const nextProgress = projectile.progress + deltaSeconds * progressRate;
 
     if (nextProgress >= 1) {
-      if (projectile.splashRadius != null && projectile.splashRadius > 0) {
-        // We can look up the target position directly if it exists, otherwise compute it.
-        const impactPos = targetPos;
-
-        // Visual Effect for AOE Impact
-        const splash = createEffectIntent(
-          EffectKind.Splash,
-          nextEffectCounter,
-          impactPos,
-          projectile.color,
-          projectile.splashRadius,
-          context.nowMs / 1000,
-          SPLASH_EFFECT_DURATION,
-        );
-        nextEffectCounter = splash.newCounter;
-        addedEffects.push(splash.effect);
-        events.deferred.push({ type: 'EffectSpawned', effectId: splash.effect.id });
-
-        findTargetsInSplash(
-          impactPos,
-          projectile.splashRadius,
-          state.enemies,
-          impactContext,
-          (enemy) => {
-            addHit(hits, enemy.id, projectile.damage);
-            applyFreeze(freezeHits, enemy.id, projectile.freezeDuration);
-            frameTotalDamage += projectile.damage;
-          },
-        );
-      } else if (target) {
-        addHit(hits, projectile.targetId, projectile.damage);
-        applyFreeze(freezeHits, projectile.targetId, projectile.freezeDuration);
-        frameTotalDamage += projectile.damage;
-      }
+      const impactPos = projectile.impactPosition ?? destination;
+      const resolved = resolveProjectileHit({
+        projectile,
+        impactPos,
+        target,
+        liveTargetPos,
+        enemies: state.enemies,
+        impactContext,
+        hits,
+        freezeHits,
+        addedEffects,
+        deferredEvents: events.deferred,
+        effectCounter: nextEffectCounter,
+        nowSeconds,
+      });
+      nextEffectCounter = resolved.effectCounter;
+      frameTotalDamage += resolved.totalDamage;
       continue;
     }
 
     activeProjectiles.push({
       ...projectile,
-      lastTargetPosition: targetPos,
+      lastTargetPosition: destination,
       progress: nextProgress,
     });
   }
@@ -358,4 +470,3 @@ export const stepProjectiles = (
 
   return { patch, events };
 };
-/* eslint-enable complexity */

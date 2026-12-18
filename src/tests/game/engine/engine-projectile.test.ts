@@ -4,7 +4,14 @@ import { describe, expect, it } from 'vitest';
 
 import { stepProjectiles } from '../../../game/engine/projectile';
 import { createInitialEngineState } from '../../../game/engine/state';
-import type { EngineProjectile, EngineEnemy, EngineState } from '../../../game/engine/types';
+import { stepEngine } from '../../../game/engine/step';
+import type {
+  EngineProjectile,
+  EngineEnemy,
+  EngineState,
+  EngineVector2,
+} from '../../../game/engine/types';
+import { ProjectileBehavior, TowerType } from '../../../types';
 
 /* eslint-disable max-lines-per-function */
 
@@ -479,5 +486,274 @@ describe('engine stepProjectiles', () => {
       { type: 'EnemyKilled', enemyId: 'enemy-1', reward: 10 },
       { type: 'DamageDealt', amount: 50 },
     ]);
+  });
+
+  it('resolves hitscan projectiles immediately in 1 tick with guaranteed hit and FX', () => {
+    const longPath: EngineVector2[] = [
+      [0, 0],
+      [20, 0],
+    ];
+    const state = setupProjectileTest(
+      [
+        {
+          id: 'sniper-1',
+          origin: [0, 2, 0],
+          targetId: 'enemy-far',
+          speed: 120,
+          progress: 0,
+          damage: 100,
+          color: '#f9f871',
+          weaponType: TowerType.Sniper,
+          behavior: ProjectileBehavior.Hitscan,
+        },
+      ],
+      [
+        {
+          id: 'enemy-far',
+          type: 'Heavy',
+          pathIndex: 0,
+          progress: 0.9, // x = 18 with tileSize=1
+          hp: 150,
+          shield: 0,
+          speed: 4,
+          reward: 25,
+        },
+      ],
+    );
+
+    // Even with a tiny 1ms delta and far distance, hitscan resolves immediately.
+    const result = stepProjectiles(
+      state,
+      longPath,
+      { deltaMs: 1, nowMs: 1000, rng: () => 0.5 },
+      { tileSize: 1 },
+    );
+
+    expect(result.patch.projectiles).toEqual([]);
+    expect(result.patch.enemies?.[0]?.hp).toBe(50);
+    expect(result.patch.effects?.[0]?.type).toBe('hpHit');
+    expect(result.patch.effects?.[0]?.position).toEqual([18, 1, 0]);
+    expect(result.events.deferred).toEqual([{ type: 'DamageDealt', amount: 100 }]);
+  });
+
+  it('fires and resolves Sniper hitscan in one stepEngine tick while emitting ProjectileFired and impact effects', () => {
+    const longPath: EngineVector2[] = [
+      [0, 0],
+      [10, 0],
+    ];
+    const initialState: EngineState = {
+      ...createInitialEngineState(),
+      enemies: [
+        {
+          id: 'enemy-1',
+          type: 'Drone',
+          pathIndex: 0,
+          progress: 0.8,
+          hp: 50,
+          shield: 0,
+          speed: 2.5,
+          reward: 10,
+        },
+      ],
+      towers: [
+        {
+          id: 'sniper-tower',
+          type: TowerType.Sniper,
+          level: 1,
+          gridPosition: [0, 0],
+          lastFired: 0,
+        },
+      ],
+      wave: {
+        wave: 1,
+        phase: 'active',
+        enemiesRemainingToSpawn: 0,
+        enemiesAlive: 1,
+        timerMs: 0,
+        spawnIntervalMs: 1000,
+      },
+    };
+
+    const result = stepEngine(
+      initialState,
+      longPath,
+      { deltaMs: 16, nowMs: 3000, rng: () => 0.5 },
+      { tileSize: 1 },
+    );
+
+    expect(result.state.projectiles).toEqual([]);
+    expect(result.state.enemies).toEqual([]);
+    expect(result.events.immediate).toContainEqual({
+      type: 'ProjectileFired',
+      projectileId: 'projectile-1',
+      towerId: 'sniper-tower',
+    });
+    expect(result.events.deferred).toContainEqual({
+      type: 'EnemyKilled',
+      enemyId: 'enemy-1',
+      reward: 10,
+    });
+    expect(result.events.deferred).toContainEqual({ type: 'DamageDealt', amount: 100 });
+    expect(result.state.effects.some((fx) => fx.type === 'death')).toBe(true);
+  });
+
+  it('applies linear splash falloff from impactPosition using XZ distance', () => {
+    const longPath: EngineVector2[] = [
+      [0, 0],
+      [10, 0],
+    ];
+    // impactPosition at [2, 1, 0], splashRadius = 4, splashFalloffMin = 0.35, damage = 100.
+    // enemy-center at x=2 (dist=0) -> 100% = 100 dmg
+    // enemy-mid at x=4 (dist=2, half radius) -> 67.5% = 67.5 dmg
+    // enemy-edge at x=6 (dist=4, full radius) -> 35% = 35 dmg
+    // enemy-out at x=6.5 (dist=4.5, outside) -> 0 dmg
+    const state = setupProjectileTest(
+      [
+        {
+          id: 'missile-1',
+          origin: [0, 2, 0],
+          targetId: 'enemy-center',
+          speed: 13,
+          progress: 0.99,
+          damage: 100,
+          color: '#ff4500',
+          weaponType: TowerType.Missile,
+          behavior: ProjectileBehavior.Ballistic,
+          impactPosition: [2, 1, 0],
+          splashRadius: 4,
+          splashFalloffMin: 0.35,
+        },
+      ],
+      [
+        { id: 'enemy-center', type: 'Heavy', pathIndex: 0, progress: 0.2, hp: 200, shield: 0 },
+        { id: 'enemy-mid', type: 'Heavy', pathIndex: 0, progress: 0.4, hp: 200, shield: 0 },
+        { id: 'enemy-edge', type: 'Heavy', pathIndex: 0, progress: 0.6, hp: 200, shield: 0 },
+        { id: 'enemy-out', type: 'Heavy', pathIndex: 0, progress: 0.65, hp: 200, shield: 0 },
+      ],
+    );
+
+    const result = stepProjectiles(
+      state,
+      longPath,
+      { deltaMs: 100, nowMs: 2000, rng: () => 0.5 },
+      { tileSize: 1 },
+    );
+
+    const byId = new Map((result.patch.enemies ?? []).map((e) => [e.id, e] as const));
+    expect(byId.get('enemy-center')?.hp).toBeCloseTo(100, 6);
+    expect(byId.get('enemy-mid')?.hp).toBeCloseTo(132.5, 6);
+    expect(byId.get('enemy-edge')?.hp).toBeCloseTo(165, 6);
+    expect(byId.get('enemy-out')?.hp).toBe(200);
+
+    // Splash visual spawns at impactPosition, not target's current or origin pos.
+    expect(result.patch.effects?.[0]?.type).toBe('splash');
+    expect(result.patch.effects?.[0]?.position).toEqual([2, 1, 0]);
+  });
+
+  it('detonates ballistic projectiles at impactPosition and lets fast/dashing enemies dodge', () => {
+    const longPath: EngineVector2[] = [
+      [0, 0],
+      [30, 0],
+    ];
+
+    const runBallisticScenario = (dashAfterLaunch: boolean) => {
+      let state: EngineState = {
+        ...createInitialEngineState(),
+        enemies: [
+          {
+            id: 'scout-1',
+            type: 'Scout',
+            pathIndex: 0,
+            progress: 0.1, // x = 3
+            hp: 100,
+            shield: 0,
+            speed: 4.5,
+            abilityCooldown: dashAfterLaunch ? 0.05 : 10,
+            abilityActiveTimer: 0,
+          },
+        ],
+        towers: [
+          {
+            id: 'missile-tower',
+            type: TowerType.Missile,
+            level: 1,
+            gridPosition: [5, 6], // world [5, 0.5, 6] -> in range 7 of x=3..7, flight time ~0.5s
+            lastFired: 0,
+          },
+        ],
+      };
+
+      for (let tick = 0; tick < 60; tick += 1) {
+        const result = stepEngine(
+          state,
+          longPath,
+          { deltaMs: 16, nowMs: (tick + 1) * 16, rng: () => 0.5 },
+          { tileSize: 1 },
+        );
+        state = result.state;
+        // Stop once the first missile has detonated (splash effect spawned).
+        if (state.effects.some((fx) => fx.type === 'splash')) {
+          break;
+        }
+      }
+      return state;
+    };
+
+    const steadyState = runBallisticScenario(false);
+    const dashState = runBallisticScenario(true);
+
+    // Steady-speed enemy stays near predicted impactPosition and takes nearly full splash damage.
+    expect(steadyState.enemies[0]?.hp).toBeLessThan(65);
+    // Dashing enemy surges 3x speed after launch and completely dodges out of blast radius.
+    expect(dashState.enemies[0]?.hp).toBe(100);
+    // Splash effect still spawns at the predicted impactPosition.
+    const splashFx = dashState.effects.find((fx) => fx.type === 'splash');
+    expect(splashFx).toBeDefined();
+    expect(splashFx?.position[0]).toBeGreaterThan(3);
+  });
+
+  it('misses non-splash ballistic shots when the target moves outside hitRadius before impact', () => {
+    const longPath: EngineVector2[] = [
+      [0, 0],
+      [10, 0],
+    ];
+    const state = setupProjectileTest(
+      [
+        {
+          id: 'ballistic-direct',
+          origin: [0, 2, 0],
+          targetId: 'enemy-1',
+          speed: 13,
+          progress: 0.99,
+          damage: 80,
+          color: '#ff4500',
+          behavior: ProjectileBehavior.Ballistic,
+          impactPosition: [2, 1, 0],
+          hitRadius: 0.75,
+        },
+      ],
+      [
+        {
+          id: 'enemy-1',
+          type: 'Scout',
+          pathIndex: 0,
+          progress: 0.5, // x = 5, 3 units away from impactPosition [2, 1, 0]
+          hp: 100,
+          shield: 0,
+        },
+      ],
+    );
+
+    const result = stepProjectiles(
+      state,
+      longPath,
+      { deltaMs: 100, nowMs: 2000, rng: () => 0.5 },
+      { tileSize: 1 },
+    );
+
+    expect(result.patch.projectiles).toEqual([]);
+    expect(result.patch.enemies).toBeUndefined();
+    expect(result.patch.effects).toBeUndefined();
+    expect(result.events.deferred).toEqual([]);
   });
 });

@@ -1,3 +1,4 @@
+import { ProjectileBehavior } from '../../types';
 import type { TargetingMode, TowerType } from '../../types';
 import { TOWER_CONFIGS } from '../config/towerConfigs';
 import { MAP_HEIGHT, MAP_WIDTH } from '../maps/mapLayouts';
@@ -5,6 +6,7 @@ import { getTowerStats } from '../utils';
 
 import { resetEnemyPositionsCache } from './cacheUtils';
 import { distanceSquaredXZ } from './math';
+import { computeBallisticImpactPosition } from './projectile/lead';
 import { writeEnemyWorldPosition } from './selectors';
 import { buildSpatialGrid, forEachNearbyEnemy } from './spatial';
 import type { SpatialGrid } from './spatial';
@@ -29,6 +31,7 @@ export interface StepTowersOptions {
 
 interface TargetSelection {
   targetId: string | undefined;
+  targetEnemy: EngineEnemy | undefined;
   x: number;
   y: number;
   z: number;
@@ -38,13 +41,8 @@ const DEFAULT_TILE_SIZE = 2;
 const TOWER_HEIGHT_Y = 0.5;
 const PROJECTILE_SPAWN_OFFSET_Y = 1.5;
 
-/** Default projectile speed in world units per second. */
-const PROJECTILE_SPEED = 20;
-
 /** Tolerance for IEEE-754 fixed-step subtraction (e.g. 60Hz ticks summing to cooldownMs). */
 const COOLDOWN_EPSILON_MS = 1e-6;
-
-const getTowerColor = (type: TowerType): string => TOWER_CONFIGS[type].color;
 
 const allocTargetPosition = (
   pool: EngineMutableVector3[] | undefined,
@@ -161,6 +159,7 @@ const selectTowerTarget = (params: {
   let bestTie = -Infinity;
   let bestSecondaryTie = -Infinity;
   let selectedTargetId: string | undefined;
+  let selectedTargetEnemy: EngineEnemy | undefined;
 
   forEachNearbyEnemy(spatialGrid, towerPos, range, tileSize, MAP_WIDTH, MAP_HEIGHT, (enemy) => {
     if (foundSticky) return;
@@ -174,6 +173,7 @@ const selectTowerTarget = (params: {
     if (stickyTargetId !== undefined && enemy.id === stickyTargetId) {
       foundSticky = true;
       selectedTargetId = enemy.id;
+      selectedTargetEnemy = enemy;
       out.x = position[0];
       out.y = position[1];
       out.z = position[2];
@@ -195,12 +195,14 @@ const selectTowerTarget = (params: {
     bestTie = tie;
     bestSecondaryTie = secondaryTie;
     selectedTargetId = enemy.id;
+    selectedTargetEnemy = enemy;
     out.x = position[0];
     out.y = position[1];
     out.z = position[2];
   });
 
   out.targetId = selectedTargetId;
+  out.targetEnemy = selectedTargetEnemy;
   return selectedTargetId !== undefined;
 };
 
@@ -282,31 +284,63 @@ const clearIdleTowerTarget = (
 const createFiredProjectile = (params: {
   projectileId: string;
   targetId: string;
+  targetEnemy: EngineEnemy;
   towerPos: EngineVector3;
   towerType: TowerType;
   stats: ReturnType<typeof getTowerStats>;
   selection: TargetSelection;
+  pathWaypoints: readonly EngineVector2[];
+  tileSize: number;
   targetPositionPool: EngineMutableVector3[] | undefined;
 }): EngineProjectile => {
-  const { projectileId, targetId, towerPos, towerType, stats, selection, targetPositionPool } =
-    params;
+  const {
+    projectileId,
+    targetId,
+    targetEnemy,
+    towerPos,
+    towerType,
+    stats,
+    selection,
+    pathWaypoints,
+    tileSize,
+    targetPositionPool,
+  } = params;
+  const config = TOWER_CONFIGS[towerType];
+  const origin: EngineVector3 = [towerPos[0], towerPos[1] + PROJECTILE_SPAWN_OFFSET_Y, towerPos[2]];
+  const lastTargetPosition = allocTargetPosition(
+    targetPositionPool,
+    selection.x,
+    selection.y,
+    selection.z,
+  );
+  const impactPosition =
+    config.projectileBehavior === ProjectileBehavior.Ballistic
+      ? computeBallisticImpactPosition({
+          origin,
+          enemy: targetEnemy,
+          enemyPos: lastTargetPosition,
+          projectileSpeed: config.projectileSpeed,
+          pathWaypoints,
+          tileSize,
+        })
+      : undefined;
+
   return {
     id: projectileId,
-    origin: [towerPos[0], towerPos[1] + PROJECTILE_SPAWN_OFFSET_Y, towerPos[2]],
+    origin,
     targetId,
-    speed: PROJECTILE_SPEED,
+    speed: config.projectileSpeed,
     progress: 0,
     damage: stats.damage,
-    color: getTowerColor(towerType),
+    color: config.color,
     weaponType: towerType,
+    behavior: config.projectileBehavior,
+    ...(impactPosition !== undefined && { impactPosition }),
+    ...(config.hitRadius !== undefined && { hitRadius: config.hitRadius }),
+    ...(config.splashFalloffMin !== undefined && { splashFalloffMin: config.splashFalloffMin }),
     freezeDuration: stats.freezeDuration,
     splashRadius: stats.splashRadius,
-    lastTargetPosition: allocTargetPosition(
-      targetPositionPool,
-      selection.x,
-      selection.y,
-      selection.z,
-    ),
+    lastTargetPosition,
   };
 };
 
@@ -371,7 +405,7 @@ const stepSingleTower = (
       scratchEnemyPos: params.scratchEnemyPos,
     });
 
-  if (!hasTarget || params.selection.targetId === undefined) {
+  if (!hasTarget || params.selection.targetId === undefined || !params.selection.targetEnemy) {
     return {
       tower: clearIdleTowerTarget(tower, rawCooldown, mode, modeChanged),
       nextProjectileCounter,
@@ -387,10 +421,13 @@ const stepSingleTower = (
     projectile: createFiredProjectile({
       projectileId,
       targetId: params.selection.targetId,
+      targetEnemy: params.selection.targetEnemy,
       towerPos,
       towerType: tower.type,
       stats,
       selection: params.selection,
+      pathWaypoints: params.pathWaypoints,
+      tileSize,
       targetPositionPool: params.targetPositionPool,
     }),
     tower: {
@@ -419,7 +456,13 @@ export const stepTowers = (
   const scratchEnemyPos = cache?.scratchEnemyPos ?? [0, 0, 0];
   const enemyPositions = cache?.enemyPositions;
   const targetPositionPool = cache?.targetPositionPool;
-  const selection: TargetSelection = { targetId: undefined, x: 0, y: 0, z: 0 };
+  const selection: TargetSelection = {
+    targetId: undefined,
+    targetEnemy: undefined,
+    x: 0,
+    y: 0,
+    z: 0,
+  };
 
   const spatialGrid = prepareSpatialGrid(
     state.enemies,
