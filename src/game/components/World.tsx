@@ -177,7 +177,7 @@ export const World = React.memo(() => {
       pathProgressAttribute.setX(index, pathProgressByTile.get(gridKey(tile.x, tile.z)) ?? 0);
     }
     pathProgressAttribute.needsUpdate = true;
-  }, [syncInstances, tilesByType, pathProgressByTile, pathProgressAttribute]);
+  }, [syncInstances, tilesByType, pathProgressByTile, pathProgressAttribute, terrainMaterials]);
 
   return (
     <group
@@ -189,7 +189,8 @@ export const World = React.memo(() => {
     >
       <instancedMesh
         ref={grassMeshRef}
-        args={[tileGeometry, grassMaterial, TILE_INSTANCE_CAPACITY]}
+        args={[tileGeometry, undefined, TILE_INSTANCE_CAPACITY]}
+        material={grassMaterial}
         frustumCulled={false}
         onPointerMove={handlePointerMove(tilesByType.grass)}
         onPointerOut={handlePointerOut}
@@ -198,7 +199,8 @@ export const World = React.memo(() => {
 
       <instancedMesh
         ref={pathMeshRef}
-        args={[tileGeometry, pathMaterial, TILE_INSTANCE_CAPACITY]}
+        args={[tileGeometry, undefined, TILE_INSTANCE_CAPACITY]}
+        material={pathMaterial}
         frustumCulled={false}
         onPointerMove={handlePointerMove(tilesByType.path)}
         onPointerOut={handlePointerOut}
@@ -207,7 +209,8 @@ export const World = React.memo(() => {
 
       <instancedMesh
         ref={spawnMeshRef}
-        args={[tileGeometry, spawnMaterial, TILE_INSTANCE_CAPACITY]}
+        args={[tileGeometry, undefined, TILE_INSTANCE_CAPACITY]}
+        material={spawnMaterial}
         frustumCulled={false}
         onPointerMove={handlePointerMove(tilesByType.spawn)}
         onPointerOut={handlePointerOut}
@@ -216,7 +219,8 @@ export const World = React.memo(() => {
 
       <instancedMesh
         ref={baseMeshRef}
-        args={[tileGeometry, baseMaterial, TILE_INSTANCE_CAPACITY]}
+        args={[tileGeometry, undefined, TILE_INSTANCE_CAPACITY]}
+        material={baseMaterial}
         frustumCulled={false}
         onPointerMove={handlePointerMove(tilesByType.base)}
         onPointerOut={handlePointerOut}
