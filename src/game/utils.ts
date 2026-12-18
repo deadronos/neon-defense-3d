@@ -1,7 +1,7 @@
-import { TOWER_CONFIGS } from '../constants';
 import type { ActiveSynergy, TowerType, UpgradeLevels } from '../types';
 import { SynergyType, UpgradeType } from '../types';
 
+import { TOWER_CONFIGS } from './config/towerConfigs';
 import { getMetaBonuses } from './metaProgression';
 import type { MetaUpgradeLevels } from './metaProgression';
 

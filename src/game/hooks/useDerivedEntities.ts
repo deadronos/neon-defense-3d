@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 
-import { getMapGrid, generatePath } from '../../constants';
 import type { EngineEnemy, EngineVector2 } from '../engine/types';
+import { getMapGrid } from '../maps/mapLayouts';
+import { generatePath } from '../maps/pathfinding';
 import { resolveMapLayout } from '../runtimeSync';
 import type { RuntimeState } from '../stores/runtimeReducer';
 import {

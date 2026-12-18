@@ -2,7 +2,6 @@
 
 import { describe, it, expect } from 'vitest';
 
-import { MAP_WIDTH, MAP_HEIGHT, TILE_SIZE } from '../../../constants';
 import type { EngineCache, EngineTickContext } from '../../../game/engine/step';
 import { stepTowers } from '../../../game/engine/tower';
 import type {
@@ -11,6 +10,7 @@ import type {
   EngineEnemy,
   EngineVector2,
 } from '../../../game/engine/types';
+import { MAP_WIDTH, MAP_HEIGHT, TILE_SIZE } from '../../../game/maps/mapLayouts';
 import { TowerType } from '../../../types';
 
 const path: readonly EngineVector2[] = [

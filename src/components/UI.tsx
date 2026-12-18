@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 
-import { TOWER_CONFIGS } from '../constants';
+import { TOWER_CONFIGS } from '../game/config/towerConfigs';
 import { MAX_LIVES } from '../game/engine/uiReducer';
 import { useGameUi } from '../game/gameContexts';
 import { getMetaBonuses } from '../game/metaProgression';

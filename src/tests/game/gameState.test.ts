@@ -2,9 +2,9 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 /* eslint-disable max-lines-per-function */
 
-import { INITIAL_MAP_LAYOUT } from '../../constants';
 import { useGame } from '../../game/gameContexts';
 import { GameProvider } from '../../game/GameState';
+import { INITIAL_MAP_LAYOUT } from '../../game/maps/mapLayouts';
 import { TowerType } from '../../types';
 
 const { playSFX } = vi.hoisted(() => ({ playSFX: vi.fn() }));

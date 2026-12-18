@@ -10,13 +10,14 @@ vi.mock('../../game/audio/useAudio', () => ({
   }),
 }));
 
-import { INITIAL_PATH, TILE_SIZE } from '../../constants';
 import { DEFAULT_RUN_SEED, createSeededRng } from '../../game/engine/rng';
 import { applyEnginePatch, createInitialEngineState } from '../../game/engine/state';
 import { stepEngine } from '../../game/engine/step';
 import { createInitialUiState } from '../../game/engine/uiReducer';
 import { useBattleSelector, useGame } from '../../game/gameContexts';
 import { GameProvider } from '../../game/GameState';
+import { INITIAL_PATH } from '../../game/maps/initialPath';
+import { TILE_SIZE } from '../../game/maps/mapLayouts';
 import type { SaveV1 } from '../../game/persistence';
 import {
   CHECKPOINT_STORAGE_KEY_V1,

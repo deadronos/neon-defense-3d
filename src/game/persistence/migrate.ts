@@ -1,7 +1,7 @@
-import { MAP_LAYOUTS, getMapGrid } from '../../constants';
 import { TargetingMode, TileType } from '../../types';
 import { gridKey } from '../../utils/gridKey';
 import { DEFAULT_RUN_SEED } from '../engine/rng';
+import { MAP_LAYOUTS, getMapGrid } from '../maps/mapLayouts';
 
 import { isKnownTowerType, knownUpgradeKeys } from './constants';
 import type { MigrateResult, Quality, SaveV1 } from './types';

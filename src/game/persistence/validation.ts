@@ -1,5 +1,6 @@
-import { MAP_HEIGHT, MAP_WIDTH, generatePath } from '../../constants';
 import { TileType } from '../../types';
+import { MAP_HEIGHT, MAP_WIDTH } from '../maps/mapLayouts';
+import { generatePath } from '../maps/pathfinding';
 
 import type { SaveV1 } from './types';
 import { isRecord } from './utils';

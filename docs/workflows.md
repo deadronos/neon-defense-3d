@@ -31,7 +31,7 @@ Each workflow includes: overview, entry point, service/engine details, data mapp
   - `src/components/UI.tsx` — wires `BuildMenu` and `setSelectedTower`
   - `src/game/components/World.tsx` — `Tile` handles click/hover and calls `placeTower`
   - `src/game/GameState.tsx` — `placeTower()` and runtime reducer `placeTower` logic
-  - `src/constants.ts` — `TOWER_CONFIGS` and `TowerType`
+  - `src/game/config/towerConfigs.ts` — `TOWER_CONFIGS` and `TowerType`
   - `src/types.ts` — `TowerEntity`, `TowerType`
   - Tests: `src/tests/components/BuildMenu.test.tsx`, `src/tests/game/gameState.test.ts`
 
@@ -130,7 +130,7 @@ sequenceDiagram
 ### Implementation template (quick)
 
 - Add enum in `src/types.ts` for new tower.
-- Add config entry in `src/constants.ts` in `TOWER_CONFIGS` (cost, color, stats baseline).
+- Add config entry in `src/game/config/towerConfigs.ts` in `TOWER_CONFIGS` (cost, color, stats baseline).
 - Add visuals in rendering layer (`game/components/InstancedTowers.tsx` or similar).
 - Add unit tests: `gameState` (affordability/placement), component tests for `BuildMenu`, and an E2E test.
 
@@ -212,7 +212,7 @@ sequenceDiagram
 
 ### Implementation hints
 
-- To add a new enemy: update `ENEMY_TYPES` in `src/constants.ts`, add appropriate attributes (hpBase, speed, abilities), and add unit tests for `stepWave`/`spawnEnemy` behaviors.
+- To add a new enemy: update `ENEMY_TYPES` in `src/game/config/enemyConfigs.ts`, add appropriate attributes (hpBase, speed, abilities), and add unit tests for `stepWave`/`spawnEnemy` behaviors.
 - Keep timers deterministic in tests by controlling `delta` in `step()` calls.
 
 ---
@@ -300,7 +300,7 @@ sequenceDiagram
 ## Quick Implementation Checklist (How to add a new, similar feature)
 
 1. Write 2–3 EARS-style requirements: WHEN <event>, THE SYSTEM SHALL <behavior> [Acceptance].
-2. Add domain types (`src/types.ts`) and config entries (`src/constants.ts`).
+2. Add domain types (`src/types.ts`) and config entries (`src/game/config/`).
 3. Add engine changes under `src/game/engine` with tests for correctness.
 4. Expose a `GameProvider` action (small, focused) and unit-test the provider.
 5. Add UI (component + component tests) and a minimal e2e test if user-visible.

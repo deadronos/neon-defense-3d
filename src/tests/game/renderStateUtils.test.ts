@@ -2,8 +2,8 @@
 
 import { describe, it, expect } from 'vitest';
 
-import { TILE_SIZE, MAP_LAYOUTS } from '../../constants';
 import type { EngineState } from '../../game/engine/types';
+import { TILE_SIZE, MAP_LAYOUTS } from '../../game/maps/mapLayouts';
 import { createInitialRenderState, syncRenderState } from '../../game/renderStateUtils';
 import { SynergyType } from '../../types';
 import type { EnemyConfig, EnemyTypeName } from '../../types';

@@ -1,4 +1,4 @@
-import { MAP_HEIGHT, MAP_WIDTH, TILE_SIZE } from '../../constants';
+import { MAP_HEIGHT, MAP_WIDTH, TILE_SIZE } from '../maps/mapLayouts';
 
 export interface SfxPlayOptions {
   /** World-space [x, y, z] coordinates of the sound source. */

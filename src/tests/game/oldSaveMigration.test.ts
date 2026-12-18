@@ -8,7 +8,7 @@ vi.mock('../../game/audio/useAudio', () => ({
   }),
 }));
 
-import { MAP_LAYOUTS, getMapGrid } from '../../constants';
+import { MAP_LAYOUTS, getMapGrid } from '../../game/maps/mapLayouts';
 import { migrateSave } from '../../game/persistence';
 
 describe('old save migration issue', () => {

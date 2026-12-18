@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { TOWER_CONFIGS } from '../../../constants';
+import { TOWER_CONFIGS } from '../../../game/config/towerConfigs';
 import { createInitialEngineState } from '../../../game/engine/state';
 import { stepTowers } from '../../../game/engine/tower';
 import type {

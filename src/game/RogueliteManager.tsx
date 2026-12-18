@@ -1,9 +1,8 @@
 import { useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
-import { MAP_HEIGHT, MAP_WIDTH } from '../constants';
-
 import { useGameCallbacks, useUiSelector } from './gameContexts';
+import { MAP_HEIGHT, MAP_WIDTH } from './maps/mapLayouts';
 import { generateProceduralMap } from './wfc/generateMap';
 import { wfcClient } from './wfc/WFCClient';
 

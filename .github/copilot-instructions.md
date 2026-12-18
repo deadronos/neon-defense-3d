@@ -46,9 +46,9 @@
 
 ### Adding Content
 
-- **Towers:** Define new towers in `TOWER_CONFIGS` (`src/constants.ts`). Implement visual geometry in `InstancedTowers.tsx` or similar.
-- **Enemies:** Define types in `ENEMY_TYPES` (`src/constants.ts`).
-- **Maps:** Layouts are defined in `MAP_LAYOUTS` (`src/constants.ts`) using integer codes.
+- **Towers:** Define new towers in `TOWER_CONFIGS` (`src/game/config/towerConfigs.ts`). Implement visual geometry in `InstancedTowers.tsx` or similar.
+- **Enemies:** Define types in `ENEMY_TYPES` (`src/game/config/enemyConfigs.ts`).
+- **Maps:** Layouts are defined in `MAP_LAYOUTS` (`src/game/maps/mapLayouts.ts`) using integer codes.
 
 ### Testing
 

@@ -2,11 +2,12 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { MAP_LAYOUTS, TILE_SIZE, generatePath } from '../../constants';
 import { selectEnemyWorldPosition } from '../../game/engine/selectors';
 import { createInitialEngineState } from '../../game/engine/state';
 import type { EngineState } from '../../game/engine/types';
 import { createInitialUiState } from '../../game/engine/uiReducer';
+import { MAP_LAYOUTS, TILE_SIZE } from '../../game/maps/mapLayouts';
+import { generatePath } from '../../game/maps/pathfinding';
 import { createInitialRenderState } from '../../game/renderStateUtils';
 import {
   buildNextRoguePhaseRuntime,

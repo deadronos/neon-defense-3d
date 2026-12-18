@@ -1,5 +1,6 @@
-import { MAP_HEIGHT, MAP_WIDTH, TOWER_CONFIGS } from '../../constants';
 import type { TowerType } from '../../types';
+import { TOWER_CONFIGS } from '../config/towerConfigs';
+import { MAP_HEIGHT, MAP_WIDTH } from '../maps/mapLayouts';
 import { getTowerStats } from '../utils';
 
 import { resetEnemyPositionsCache } from './cacheUtils';

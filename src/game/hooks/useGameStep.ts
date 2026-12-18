@@ -1,6 +1,5 @@
 import { useCallback, useRef } from 'react';
 
-import { TILE_SIZE } from '../../constants';
 import { UpgradeType } from '../../types';
 import type { SfxPlayOptions } from '../audio/spatialAudio';
 import { createSeededRng } from '../engine/rng';
@@ -9,6 +8,7 @@ import type { EngineCache } from '../engine/step';
 import { processTickEvents } from '../engine/tickEvents';
 import type { EngineVector2 } from '../engine/types';
 import { createInitialKillStreakState, updateKillStreak } from '../killStreak';
+import { TILE_SIZE } from '../maps/mapLayouts';
 import { getMetaBonuses } from '../metaProgression';
 import { calculateGreedMultiplier } from '../progression';
 import { syncRenderState } from '../renderStateUtils';

@@ -1,5 +1,5 @@
-import { TOWER_CONFIGS } from '../../constants';
 import type { TargetingMode, TowerType, Vector2 } from '../../types';
+import { TOWER_CONFIGS } from '../config/towerConfigs';
 import { applyEngineRuntimeAction } from '../engine/runtime';
 import type { EngineRuntimeAction, EngineRuntimeState } from '../engine/runtime';
 import { allocateId, applyEnginePatch, createInitialEngineState } from '../engine/state';

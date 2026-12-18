@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { TOWER_CONFIGS } from '../../../constants';
+import { TOWER_CONFIGS } from '../../../game/config/towerConfigs';
 import type { TowerEntity } from '../../../types';
 
 interface InspectorHeaderProps {

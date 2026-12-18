@@ -1,8 +1,3 @@
-/**
- * Entity transformation functions to convert engine state to UI entities.
- * Extracted from GameState.tsx for better modularity.
- */
-import { ENEMY_TYPES, TILE_SIZE } from '../constants';
 import type {
   EffectEntity,
   EnemyConfig,
@@ -13,8 +8,14 @@ import type {
   WaveState,
 } from '../types';
 
+/**
+ * Entity transformation functions to convert engine state to UI entities.
+ * Extracted from GameState.tsx for better modularity.
+ */
+import { ENEMY_TYPES } from './config/enemyConfigs';
 import { selectEnemyWorldPosition, selectProjectileWorldPosition } from './engine/selectors';
 import type { EngineEnemy, EngineState, EngineVector2 } from './engine/types';
+import { TILE_SIZE } from './maps/mapLayouts';
 
 /**
  * Builds a Map of enemy type names to their configurations.

@@ -1,4 +1,4 @@
-import { ENEMY_TYPES } from '../../constants';
+import { ENEMY_TYPES } from '../config/enemyConfigs';
 import { isSectorCompleteWave } from '../progression';
 
 import type { EngineEvent } from './events';

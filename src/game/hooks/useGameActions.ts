@@ -1,11 +1,12 @@
 import { useCallback } from 'react';
 
-import { MAP_LAYOUTS, TOWER_CONFIGS } from '../../constants';
 import type { GraphicsQuality, TargetingMode, TowerType, UpgradeType } from '../../types';
 import { TileType } from '../../types';
 import { gridKey } from '../../utils/gridKey';
+import { TOWER_CONFIGS } from '../config/towerConfigs';
 import { generateRunSeed } from '../engine/rng';
 import type { UiAction } from '../engine/uiReducer';
+import { MAP_LAYOUTS } from '../maps/mapLayouts';
 import { clearMetaProgression } from '../metaProgression';
 import type { MetaUpgradeId } from '../metaProgression';
 import {

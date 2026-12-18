@@ -1,10 +1,11 @@
-import { MAP_LAYOUTS, TILE_SIZE, generatePath } from '../constants';
 import type { EnemyConfig, EnemyTypeName } from '../types';
 
 import { createInitialEngineState } from './engine/state';
 import type { EngineState } from './engine/types';
 import { uiReducer } from './engine/uiReducer';
 import type { UiState } from './engine/uiReducer';
+import { MAP_LAYOUTS, TILE_SIZE } from './maps/mapLayouts';
+import { generatePath } from './maps/pathfinding';
 import { syncRenderState } from './renderStateUtils';
 import type { RenderState } from './renderStateUtils';
 import { calculateTowerRefundValue } from './utils';

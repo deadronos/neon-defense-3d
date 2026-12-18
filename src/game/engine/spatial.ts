@@ -1,4 +1,4 @@
-import { MAP_WIDTH, MAP_HEIGHT, TILE_SIZE } from '../../constants';
+import { MAP_WIDTH, MAP_HEIGHT, TILE_SIZE } from '../maps/mapLayouts';
 
 import { writeEnemyWorldPosition } from './selectors';
 import type { EngineEnemy, EngineMutableVector3, EngineVector2, EngineVector3 } from './types';

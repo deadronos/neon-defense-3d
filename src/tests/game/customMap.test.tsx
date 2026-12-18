@@ -8,7 +8,6 @@ vi.mock('../../game/audio/useAudio', () => ({
   }),
 }));
 
-import { INITIAL_MAP_LAYOUT, MAP_HEIGHT, MAP_LAYOUTS, MAP_WIDTH } from '../../constants';
 import { createInitialEngineState } from '../../game/engine/state';
 import { createInitialUiState, uiReducer } from '../../game/engine/uiReducer';
 import { useGame } from '../../game/gameContexts';
@@ -25,6 +24,7 @@ import {
   saveCustomMap,
   validateMapLayout,
 } from '../../game/maps/customMap';
+import { INITIAL_MAP_LAYOUT, MAP_HEIGHT, MAP_LAYOUTS, MAP_WIDTH } from '../../game/maps/mapLayouts';
 import { migrateSave, serializeCheckpoint, validateSave } from '../../game/persistence';
 import { TileType } from '../../types';
 

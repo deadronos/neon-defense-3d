@@ -1,9 +1,9 @@
-import { MAP_LAYOUTS } from '../../constants';
 import { DEFAULT_RUN_SEED } from '../engine/rng';
 import { createInitialEngineState, allocateId, applyEnginePatch } from '../engine/state';
 import type { EngineState } from '../engine/types';
 import type { UiState } from '../engine/uiReducer';
 import { createInitialWaveState } from '../engine/wave';
+import { MAP_LAYOUTS } from '../maps/mapLayouts';
 import { calculateSynergies } from '../synergies';
 
 import { knownUpgradeKeys } from './constants';

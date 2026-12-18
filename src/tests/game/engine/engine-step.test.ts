@@ -2,12 +2,13 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { INITIAL_PATH, TILE_SIZE } from '../../../constants';
 import type { EngineEvent } from '../../../game/engine/events';
 import { createDeterministicRng, createSeededRng } from '../../../game/engine/rng';
 import { applyEnginePatch, createInitialEngineState } from '../../../game/engine/state';
 import { stepEngine } from '../../../game/engine/step';
 import type { EngineTower, EngineEnemy } from '../../../game/engine/types';
+import { INITIAL_PATH } from '../../../game/maps/initialPath';
+import { TILE_SIZE } from '../../../game/maps/mapLayouts';
 import { TowerType } from '../../../types';
 
 const path = [

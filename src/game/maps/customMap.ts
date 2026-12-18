@@ -1,6 +1,8 @@
-import { MAP_HEIGHT, MAP_WIDTH, generatePath } from '../../constants';
 import { TileType } from '../../types';
 import { isRecord } from '../persistence/utils';
+
+import { MAP_HEIGHT, MAP_WIDTH } from './mapLayouts';
+import { generatePath } from './pathfinding';
 
 export const CUSTOM_MAP_SCHEMA_VERSION = 1;
 export const CUSTOM_MAPS_STORAGE_KEY = 'neon_defense_custom_maps_v1';

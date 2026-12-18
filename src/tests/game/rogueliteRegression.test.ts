@@ -2,10 +2,10 @@
 
 import { expect, it } from 'vitest';
 
-import { INITIAL_PATH } from '../../constants';
 import { applyEnginePatch, createInitialEngineState } from '../../game/engine/state';
 import { createInitialUiState, uiReducer } from '../../game/engine/uiReducer';
 import { stepWave } from '../../game/engine/wave';
+import { INITIAL_PATH } from '../../game/maps/initialPath';
 import {
   buildRuntimeFromCheckpoint,
   migrateSave,
