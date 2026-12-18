@@ -10,6 +10,7 @@ import type {
 import type { MetaUpgradeLevels } from '../metaProgression';
 
 import type { EngineEvent } from './events';
+import type { WaveArchetypeId, WavePreview, WaveSpawnEntry } from './waveDirector';
 
 export type EngineVector2 = readonly [number, number];
 export type EngineVector3 = readonly [number, number, number];
@@ -89,6 +90,13 @@ export interface EngineWaveState {
   enemiesAlive: number;
   timerMs: number;
   spawnIntervalMs: number;
+  archetypeId?: WaveArchetypeId;
+  archetypeName?: string;
+  spawnQueue?: readonly WaveSpawnEntry[];
+  spawnCursor?: number;
+  nextWaveSeed?: string | number;
+  nextWaveRoguePhase?: number;
+  nextWavePreview?: WavePreview;
 }
 
 export interface EngineIdCounters {

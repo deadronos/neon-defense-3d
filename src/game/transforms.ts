@@ -52,6 +52,9 @@ export const toWaveState = (engineWave: EngineState['wave']): WaveState | null =
     enemiesAlive: engineWave.enemiesAlive,
     enemiesRemainingToSpawn: engineWave.enemiesRemainingToSpawn,
     timer: engineWave.timerMs / 1000,
+    archetypeId: engineWave.archetypeId,
+    archetypeName: engineWave.archetypeName,
+    nextWavePreview: engineWave.nextWavePreview,
   };
 };
 

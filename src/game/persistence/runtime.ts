@@ -3,6 +3,7 @@ import { createInitialEngineState, allocateId, applyEnginePatch } from '../engin
 import type { EngineState } from '../engine/types';
 import type { UiState } from '../engine/uiReducer';
 import { createInitialWaveState } from '../engine/wave';
+import { getWavePreview } from '../engine/waveDirector';
 import { MAP_LAYOUTS } from '../maps/mapLayouts';
 import { calculateSynergies } from '../synergies';
 
@@ -56,12 +57,17 @@ export const buildRuntimeFromCheckpoint = (
 
   // Prepare so that the NEXT WaveStarted emitted by the engine is save.checkpoint.waveToStart.
   const prep = createInitialWaveState();
+  const nextWaveToStart = clampMin(save.checkpoint.waveToStart, 1);
+  const roguePhase = nextUi.gameMode === 'ROGUELITE' ? nextUi.roguePhase : 1;
   const preparingWave = {
     ...prep,
     wave: clampMin(save.checkpoint.waveToStart - 1, 0),
     phase: 'preparing' as const,
     enemiesRemainingToSpawn: 0,
     enemiesAlive: 0,
+    nextWaveSeed: nextUi.runSeed,
+    nextWaveRoguePhase: roguePhase,
+    nextWavePreview: getWavePreview(nextWaveToStart, roguePhase, nextUi.runSeed),
   };
 
   engine = applyEnginePatch(engine, {

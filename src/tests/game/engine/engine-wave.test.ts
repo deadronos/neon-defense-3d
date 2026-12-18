@@ -7,10 +7,10 @@ import { applyEnginePatch, createInitialEngineState } from '../../../game/engine
 import type { EngineTickContext } from '../../../game/engine/types';
 import { stepWave } from '../../../game/engine/wave';
 
-const makeContext = (deltaMs: number): EngineTickContext => ({
+const makeContext = (deltaMs: number, seed = 7): EngineTickContext => ({
   deltaMs,
   nowMs: 0,
-  rng: createDeterministicRng(7),
+  rng: createDeterministicRng(seed),
 });
 
 const path: [number, number][] = [
@@ -19,20 +19,43 @@ const path: [number, number][] = [
 ];
 
 describe('engine wave prep and start', () => {
+  it('populates nextWavePreview while preparing without mutating composition on start', () => {
+    const initial = createInitialEngineState();
+    const prepTick = stepWave(initial, path, makeContext(100), { runSeed: 'preview-seed' });
+
+    expect(prepTick.patch.wave?.phase).toBe('preparing');
+    const preview = prepTick.patch.wave?.nextWavePreview;
+    expect(preview).toBeDefined();
+    expect(preview?.wave).toBe(1);
+    expect(preview?.totalEnemies).toBeGreaterThan(0);
+
+    const afterPrep = applyEnginePatch(initial, prepTick.patch);
+    const started = stepWave(afterPrep, path, makeContext(4900), { runSeed: 'preview-seed' });
+
+    expect(started.events.immediate).toEqual([{ type: 'WaveStarted', wave: 1 }]);
+    expect(started.patch.wave?.phase).toBe('spawning');
+    expect(started.patch.wave?.archetypeId).toBe(preview?.archetypeId);
+    expect(started.patch.wave?.archetypeName).toBe(preview?.archetypeName);
+    expect(started.patch.wave?.enemiesRemainingToSpawn).toBe(preview?.totalEnemies);
+    expect(started.patch.wave?.nextWavePreview?.wave).toBe(2);
+  });
+
   it('counts down prep time then starts the first wave with a WaveStarted event', () => {
     const initial = createInitialEngineState();
     const result = stepWave(initial, path, makeContext(5000));
 
     expect(result.events.immediate).toEqual([{ type: 'WaveStarted', wave: 1 }]);
     expect(result.patch.wave?.phase).toBe('spawning');
-    expect(result.patch.wave?.timerMs).toBe(1900);
-    expect(result.patch.wave?.enemiesRemainingToSpawn).toBe(6);
+    expect(result.patch.wave?.archetypeId).toBe('vanguard');
+    expect(result.patch.wave?.spawnQueue?.length).toBeGreaterThan(0);
+    expect(result.patch.wave?.enemiesRemainingToSpawn).toBe(result.patch.wave?.spawnQueue?.length);
+    expect(result.patch.wave?.timerMs).toBe(result.patch.wave?.spawnQueue?.[0]?.delayMs);
   });
 
   it.each([
-    [5, 12, 1],
-    [10, 20, 2],
-  ])('adds bosses among the normal escorts on wave %i', (wave, normalCount, bosses) => {
+    [5, 1],
+    [10, 2],
+  ])('adds bosses among the normal escorts on wave %i', (wave, bosses) => {
     const state = applyEnginePatch(createInitialEngineState(), {
       wave: {
         wave: wave - 1,
@@ -47,11 +70,15 @@ describe('engine wave prep and start', () => {
     const result = stepWave(state, path, makeContext(0));
 
     expect(result.events.immediate).toEqual([{ type: 'WaveStarted', wave }]);
-    expect(result.patch.wave?.enemiesRemainingToSpawn).toBe(normalCount + bosses);
+    expect(result.patch.wave?.archetypeId).toBe('boss-assault');
+    const expectedTotal = result.patch.wave?.enemiesRemainingToSpawn ?? 0;
+    expect(expectedTotal).toBeGreaterThan(bosses);
+
     const spawn = stepWave(applyEnginePatch(state, result.patch), path, makeContext(100_000));
     const enemies = spawn.patch.enemies ?? [];
+    expect(enemies).toHaveLength(expectedTotal);
     expect(enemies.filter((enemy) => enemy.type === 'Titan')).toHaveLength(bosses);
-    expect(enemies.filter((enemy) => enemy.type !== 'Titan')).toHaveLength(normalCount);
+    expect(enemies.filter((enemy) => enemy.type !== 'Titan').length).toBe(expectedTotal - bosses);
     expect(enemies[0]?.type).not.toBe('Titan');
     expect(enemies.at(-1)?.type).not.toBe('Titan');
   });
@@ -82,22 +109,29 @@ describe('engine wave spawning', () => {
     );
   });
 
-  it('spawns enemies on interval using deterministic rng and increments id counters', () => {
+  it('spawns enemies along the wave schedule using deterministic rng and increments id counters', () => {
     let engine = createInitialEngineState();
     const startResult = stepWave(engine, path, makeContext(5000));
     engine = applyEnginePatch(engine, startResult.patch);
 
-    const spawnResult = stepWave(engine, path, makeContext(1900));
+    const startedWave = engine.wave!;
+    const initialRemaining = startedWave.enemiesRemainingToSpawn;
+    const expectedFirstType = startedWave.spawnQueue![0].enemyType;
+    const spawnResult = stepWave(engine, path, makeContext(startedWave.timerMs));
 
-    expect(spawnResult.patch.enemies?.length).toBe(1);
-    const spawned = spawnResult.patch.enemies?.[0];
-    expect(spawned?.id).toBe('enemy-1');
-    expect(spawned?.type).toBe('Drone');
-    expect(spawned?.hp).toBeCloseTo(50);
-    expect(spawned?.reward).toBe(12);
+    const spawnedList = spawnResult.patch.enemies!;
+    expect(spawnedList).toHaveLength(1);
+    const spawned = spawnedList[0];
+    expect(spawned.id).toBe('enemy-1');
+    expect(spawned.type).toBe(expectedFirstType);
+    expect(spawned.hp).toBeCloseTo(50);
+    expect(spawned.reward).toBe(12);
     expect(spawnResult.patch.idCounters?.enemy).toBe(1);
-    expect(spawnResult.patch.wave?.enemiesRemainingToSpawn).toBe(5);
-    expect(spawnResult.patch.wave?.phase).toBe('spawning');
+
+    const updatedWave = spawnResult.patch.wave!;
+    expect(updatedWave.enemiesRemainingToSpawn).toBe(initialRemaining - 1);
+    expect(updatedWave.spawnCursor).toBe(1);
+    expect(updatedWave.phase).toBe('spawning');
   });
 });
 
@@ -118,5 +152,6 @@ describe('engine wave completion', () => {
 
     expect(result.patch.wave?.phase).toBe('preparing');
     expect(result.patch.wave?.timerMs).toBe(4900);
+    expect(result.patch.wave?.nextWavePreview?.wave).toBe(2);
   });
 });

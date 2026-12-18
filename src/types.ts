@@ -1,3 +1,4 @@
+import type { WaveArchetypeId, WavePreview } from './game/engine/waveDirector';
 import type { MetaProgressionState } from './game/metaProgression';
 
 /**
@@ -52,6 +53,8 @@ export interface GameState {
 
   customMapSeed: string | null;
   customMapLayout: number[][] | null;
+  /** Seed for the deterministic run-scoped engine RNG. */
+  runSeed?: string;
 
   // Campaign & Tech Tree
   researchPoints: number;
@@ -358,6 +361,9 @@ export interface WaveState {
   enemiesRemainingToSpawn: number;
   /** Seconds remaining in current phase (if applicable). */
   timer: number;
+  archetypeId?: WaveArchetypeId;
+  archetypeName?: string;
+  nextWavePreview?: WavePreview;
 }
 
 export const SynergyType = {

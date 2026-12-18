@@ -1,4 +1,5 @@
-import { ENEMY_TYPES } from '../config/enemyConfigs';
+import { ENEMY_CONFIG_BY_TYPE, ENEMY_TYPES } from '../config/enemyConfigs';
+import type { EnemyArchetypeConfig } from '../config/enemyConfigs';
 import { isSectorCompleteWave } from '../progression';
 
 import type { EngineEvent } from './events';
@@ -14,6 +15,7 @@ import type {
   EngineVector2,
   EngineWaveState,
 } from './types';
+import { buildWavePlan, getWavePreview } from './waveDirector';
 
 const DEFAULT_PREP_TIME_MS = 5000;
 const BASE_SPAWN_INTERVAL_MS = 2000;
@@ -23,24 +25,23 @@ const MIN_SPAWN_INTERVAL_MS = 300;
 export interface StepWaveOptions {
   prepTimeMs?: number;
   roguePhase?: number;
+  runSeed?: string;
 }
 
-type EnemyTypeConfig = (typeof ENEMY_TYPES)[keyof typeof ENEMY_TYPES];
-
-interface WaveConfig {
+interface LegacyWaveConfig {
   count: number;
   bossCount: number;
   intervalMs: number;
-  types: EnemyTypeConfig[];
+  types: EnemyArchetypeConfig[];
 }
 
-const createWaveConfig = (wave: number): WaveConfig => {
+const createLegacyWaveConfig = (wave: number): LegacyWaveConfig => {
   const count = 5 + Math.floor(wave * 1.5);
   const intervalMs = Math.max(
     MIN_SPAWN_INTERVAL_MS,
     BASE_SPAWN_INTERVAL_MS - wave * INTERVAL_DECAY_PER_WAVE_MS,
   );
-  const types: EnemyTypeConfig[] = [ENEMY_TYPES.BASIC];
+  const types: EnemyArchetypeConfig[] = [ENEMY_TYPES.BASIC];
   if (wave >= 2) types.push(ENEMY_TYPES.FAST);
   if (wave >= 5) types.push(ENEMY_TYPES.TANK);
   const bossCount = wave % 5 === 0 ? Math.floor(wave / 5) : 0;
@@ -64,18 +65,48 @@ const chooseEnemyType = <T>(types: T[], rng: () => number): T => {
   return types[Math.min(index, types.length - 1)];
 };
 
+const sampleWaveSeed = (rng: () => number): number => Math.floor(rng() * 0x100000000);
+
+const ensureNextWavePreview = (
+  waveState: EngineWaveState,
+  roguePhase: number,
+  runSeed: string | undefined,
+  rng: () => number,
+): EngineWaveState => {
+  const nextWave = waveState.wave + 1;
+  const isSameTargetWave = waveState.nextWavePreview?.wave === nextWave;
+  const hasMatchingPreview =
+    isSameTargetWave &&
+    waveState.nextWaveRoguePhase === roguePhase &&
+    (runSeed === undefined || waveState.nextWaveSeed === runSeed) &&
+    waveState.nextWaveSeed !== undefined;
+
+  if (hasMatchingPreview) return waveState;
+
+  const nextWaveSeed =
+    runSeed ??
+    (isSameTargetWave && waveState.nextWaveSeed !== undefined
+      ? waveState.nextWaveSeed
+      : sampleWaveSeed(rng));
+  const nextWavePreview = getWavePreview(nextWave, roguePhase, nextWaveSeed);
+
+  return {
+    ...waveState,
+    nextWaveSeed,
+    nextWaveRoguePhase: roguePhase,
+    nextWavePreview,
+  };
+};
+
 const spawnEnemy = (
   state: EngineState,
   wave: number,
-  config: WaveConfig,
+  typeConfig: EnemyArchetypeConfig,
   rng: () => number,
   idCounters: EngineIdCounters,
-  isBoss: boolean,
   phaseMultiplier: number,
 ): { enemy: EngineEnemy; idCounters: EngineIdCounters } => {
-  const typeConfig = isBoss ? ENEMY_TYPES.BOSS : chooseEnemyType(config.types, rng);
   const waveMultiplier = wave;
-
   const hp = typeConfig.hpBase * (1 + (waveMultiplier - 1) * 0.4) * phaseMultiplier;
   const shield = (typeConfig.shield || 0) * (1 + (waveMultiplier - 1) * 0.5) * phaseMultiplier;
   const abilityCooldown =
@@ -112,20 +143,168 @@ const spawnEnemy = (
 
 const startNextWave = (
   waveState: EngineWaveState,
+  roguePhase: number,
+  runSeed: string | undefined,
+  rng: () => number,
 ): { wave: EngineWaveState; events: EngineEvent[] } => {
   const nextWave = waveState.wave + 1;
-  const config = createWaveConfig(nextWave);
+  const currentSeed = runSeed ?? waveState.nextWaveSeed ?? sampleWaveSeed(rng);
+  const plan = buildWavePlan(nextWave, roguePhase, currentSeed);
+  const followingWave = nextWave + 1;
+  const followingSeed = runSeed ?? sampleWaveSeed(rng);
+  const followingPreview = getWavePreview(followingWave, roguePhase, followingSeed);
 
   const nextWaveState: EngineWaveState = {
     wave: nextWave,
     phase: 'spawning',
-    enemiesRemainingToSpawn: config.count + config.bossCount,
+    enemiesRemainingToSpawn: plan.entries.length,
     enemiesAlive: 0,
-    timerMs: config.intervalMs,
-    spawnIntervalMs: config.intervalMs,
+    timerMs: plan.entries[0]?.delayMs ?? plan.spawnIntervalMs,
+    spawnIntervalMs: plan.spawnIntervalMs,
+    archetypeId: plan.archetypeId,
+    archetypeName: plan.archetypeName,
+    spawnQueue: plan.entries,
+    spawnCursor: 0,
+    nextWaveSeed: followingSeed,
+    nextWaveRoguePhase: roguePhase,
+    nextWavePreview: followingPreview,
   };
 
   return { wave: nextWaveState, events: [{ type: 'WaveStarted', wave: nextWave }] };
+};
+
+interface SpawnStepOutput {
+  waveState: EngineWaveState;
+  enemies: EngineEnemy[];
+  idCounters: EngineIdCounters;
+  bossEvents: EngineEvent[];
+}
+
+const stepScheduledSpawning = (
+  state: EngineState,
+  waveState: EngineWaveState,
+  pathWaypoints: readonly EngineVector2[],
+  context: EngineTickContext,
+  phaseMultiplier: number,
+  idCounters: EngineIdCounters,
+): SpawnStepOutput => {
+  const spawnQueue = waveState.spawnQueue ?? [];
+  let spawnCursor = waveState.spawnCursor ?? 0;
+  let timerMs = waveState.timerMs - context.deltaMs;
+  let remaining = waveState.enemiesRemainingToSpawn;
+  const spawnIntervalMs = waveState.spawnIntervalMs;
+  const spawnList: EngineEnemy[] = [];
+  const bossEvents: EngineEvent[] = [];
+  let nextCounters = idCounters;
+
+  while (remaining > 0 && spawnCursor < spawnQueue.length && timerMs <= 0) {
+    if (pathWaypoints.length === 0) break;
+
+    const entry = spawnQueue[spawnCursor];
+    const typeConfig = ENEMY_CONFIG_BY_TYPE[entry.enemyType];
+    const spawnResult = spawnEnemy(
+      state,
+      waveState.wave,
+      typeConfig,
+      context.rng,
+      nextCounters,
+      phaseMultiplier,
+    );
+    nextCounters = spawnResult.idCounters;
+    spawnList.push(spawnResult.enemy);
+
+    if (entry.isBoss) {
+      bossEvents.push({
+        type: 'BossSpawned',
+        enemyId: spawnResult.enemy.id,
+        wave: waveState.wave,
+      });
+    }
+
+    spawnCursor += 1;
+    remaining -= 1;
+    const nextDelayMs =
+      spawnCursor < spawnQueue.length ? spawnQueue[spawnCursor].delayMs : spawnIntervalMs;
+    timerMs += nextDelayMs;
+  }
+
+  const enemies = spawnList.length > 0 ? [...state.enemies, ...spawnList] : state.enemies;
+  const phase = remaining === 0 ? 'active' : 'spawning';
+
+  return {
+    waveState: {
+      ...waveState,
+      phase,
+      enemiesRemainingToSpawn: remaining,
+      enemiesAlive: enemies.length,
+      spawnCursor,
+      timerMs: timerMs > 0 ? timerMs : spawnIntervalMs + timerMs,
+    },
+    enemies,
+    idCounters: nextCounters,
+    bossEvents,
+  };
+};
+
+const stepLegacySpawning = (
+  state: EngineState,
+  waveState: EngineWaveState,
+  pathWaypoints: readonly EngineVector2[],
+  context: EngineTickContext,
+  phaseMultiplier: number,
+  idCounters: EngineIdCounters,
+): SpawnStepOutput => {
+  let timerMs = waveState.timerMs - context.deltaMs;
+  let remaining = waveState.enemiesRemainingToSpawn;
+  const spawnIntervalMs = waveState.spawnIntervalMs;
+  const spawnList: EngineEnemy[] = [];
+  const bossEvents: EngineEvent[] = [];
+  let nextCounters = idCounters;
+
+  const config = createLegacyWaveConfig(waveState.wave);
+  while (remaining > 0 && timerMs <= 0) {
+    if (pathWaypoints.length === 0) break;
+
+    const escortStride = Math.floor((config.count + config.bossCount) / (config.bossCount + 1));
+    const isBoss = remaining % escortStride === 0 && remaining / escortStride <= config.bossCount;
+    const typeConfig = isBoss ? ENEMY_TYPES.BOSS : chooseEnemyType(config.types, context.rng);
+    const spawnResult = spawnEnemy(
+      state,
+      waveState.wave,
+      typeConfig,
+      context.rng,
+      nextCounters,
+      phaseMultiplier,
+    );
+    nextCounters = spawnResult.idCounters;
+    spawnList.push(spawnResult.enemy);
+
+    if (isBoss) {
+      bossEvents.push({
+        type: 'BossSpawned',
+        enemyId: spawnResult.enemy.id,
+        wave: waveState.wave,
+      });
+    }
+    timerMs += isBoss ? spawnIntervalMs * 1.5 : spawnIntervalMs;
+    remaining -= 1;
+  }
+
+  const enemies = spawnList.length > 0 ? [...state.enemies, ...spawnList] : state.enemies;
+  const phase = remaining === 0 ? 'active' : 'spawning';
+
+  return {
+    waveState: {
+      ...waveState,
+      phase,
+      enemiesRemainingToSpawn: remaining,
+      enemiesAlive: enemies.length,
+      timerMs: timerMs > 0 ? timerMs : spawnIntervalMs + timerMs,
+    },
+    enemies,
+    idCounters: nextCounters,
+    bossEvents,
+  };
 };
 
 /* eslint-disable complexity */
@@ -136,7 +315,8 @@ export const stepWave = (
   options: StepWaveOptions = {},
 ): EngineTickResult => {
   const prepTimeMs = options.prepTimeMs ?? DEFAULT_PREP_TIME_MS;
-  const phaseMultiplier = 1 + 0.35 * Math.max(0, (options.roguePhase ?? 1) - 1);
+  const roguePhase = options.roguePhase ?? 1;
+  const phaseMultiplier = 1 + 0.35 * Math.max(0, roguePhase - 1);
   const initialWave = state.wave ?? createInitialWaveState(prepTimeMs);
   let waveState = { ...initialWave };
   let idCounters = { ...state.idCounters };
@@ -164,60 +344,32 @@ export const stepWave = (
   }
 
   if (waveState.phase === 'preparing') {
+    waveState = ensureNextWavePreview(waveState, roguePhase, options.runSeed, context.rng);
     const nextTimer = waveState.timerMs - context.deltaMs;
     if (nextTimer <= 0) {
-      const started = startNextWave(waveState);
+      const started = startNextWave(waveState, roguePhase, options.runSeed, context.rng);
       waveState = started.wave;
       events.immediate.push(...started.events);
     } else {
       waveState = { ...waveState, timerMs: nextTimer };
     }
   } else if (waveState.phase === 'spawning') {
-    let timerMs = waveState.timerMs - context.deltaMs;
-    let remaining = waveState.enemiesRemainingToSpawn;
-    const spawnIntervalMs = waveState.spawnIntervalMs;
-    const spawnList: EngineEnemy[] = [];
+    const spawnStep =
+      waveState.spawnQueue !== undefined
+        ? stepScheduledSpawning(
+            state,
+            waveState,
+            pathWaypoints,
+            context,
+            phaseMultiplier,
+            idCounters,
+          )
+        : stepLegacySpawning(state, waveState, pathWaypoints, context, phaseMultiplier, idCounters);
 
-    const config = createWaveConfig(waveState.wave);
-    while (remaining > 0 && timerMs <= 0) {
-      if (pathWaypoints.length === 0) break;
-
-      const escortStride = Math.floor((config.count + config.bossCount) / (config.bossCount + 1));
-      const isBoss = remaining % escortStride === 0 && remaining / escortStride <= config.bossCount;
-      const spawnResult = spawnEnemy(
-        state,
-        waveState.wave,
-        config,
-        context.rng,
-        idCounters,
-        isBoss,
-        phaseMultiplier,
-      );
-      idCounters = spawnResult.idCounters;
-      spawnList.push(spawnResult.enemy);
-      if (isBoss) {
-        events.immediate.push({
-          type: 'BossSpawned',
-          enemyId: spawnResult.enemy.id,
-          wave: waveState.wave,
-        });
-      }
-      timerMs += isBoss ? spawnIntervalMs * 1.5 : spawnIntervalMs;
-      remaining -= 1;
-    }
-
-    if (spawnList.length > 0) {
-      enemies = [...enemies, ...spawnList];
-    }
-
-    const phase = remaining === 0 ? 'active' : 'spawning';
-    waveState = {
-      ...waveState,
-      phase,
-      enemiesRemainingToSpawn: remaining,
-      enemiesAlive: enemies.length,
-      timerMs: timerMs > 0 ? timerMs : spawnIntervalMs + timerMs,
-    };
+    waveState = spawnStep.waveState;
+    enemies = spawnStep.enemies;
+    idCounters = spawnStep.idCounters;
+    events.immediate.push(...spawnStep.bossEvents);
   } else if (waveState.phase === 'active') {
     waveState = { ...waveState, enemiesAlive: enemies.length };
   }

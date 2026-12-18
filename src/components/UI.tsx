@@ -1,7 +1,9 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 
 import { TOWER_CONFIGS } from '../game/config/towerConfigs';
+import { DEFAULT_RUN_SEED } from '../game/engine/rng';
 import { MAX_LIVES } from '../game/engine/uiReducer';
+import { getWavePreview } from '../game/engine/waveDirector';
 import { useGameUi } from '../game/gameContexts';
 import { getMetaBonuses } from '../game/metaProgression';
 import { TowerType } from '../types';
@@ -236,6 +238,13 @@ export const UI = () => {
 
   const metaUpgrades = gameState.metaProgression?.upgrades;
   const maxLives = MAX_LIVES + getMetaBonuses(metaUpgrades).maxLives;
+  const roguePhase = gameState.gameMode === 'ROGUELITE' ? gameState.roguePhase : 1;
+  const fallbackPreviewWave = waveState ? waveState.wave + 1 : gameState.wave;
+  const runSeed = gameState.runSeed ?? DEFAULT_RUN_SEED;
+  const nextWavePreview = useMemo(
+    () => waveState?.nextWavePreview ?? getWavePreview(fallbackPreviewWave, roguePhase, runSeed),
+    [waveState?.nextWavePreview, fallbackPreviewWave, roguePhase, runSeed],
+  );
 
   if (gameState.gameStatus === 'gameover') {
     return (
@@ -285,6 +294,7 @@ export const UI = () => {
           money={gameState.money}
           wave={gameState.wave}
           waveState={waveState}
+          nextWavePreview={nextWavePreview}
           onOpenSettings={openSettings}
           onTogglePause={togglePause}
           location={

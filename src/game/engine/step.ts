@@ -54,6 +54,7 @@ export interface StepEngineOptions {
   greedMultiplier?: number;
   prepTimeMs?: number;
   roguePhase?: number;
+  runSeed?: string;
   tileSize?: number;
   upgrades?: UpgradeLevels;
   metaUpgrades?: MetaUpgradeLevels;
@@ -76,6 +77,7 @@ export const stepEngine = (
   const waveResult = stepWave(state, pathWaypoints, context, {
     prepTimeMs: options.prepTimeMs,
     roguePhase: options.roguePhase,
+    runSeed: options.runSeed,
   });
   let workingState = applyEnginePatch(state, waveResult.patch);
   let patch: EnginePatch = mergePatch({}, waveResult.patch);

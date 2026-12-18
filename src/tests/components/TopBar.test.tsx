@@ -4,6 +4,9 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { TopBar } from '../../components/ui/TopBar';
+import { WaveArchetypeId } from '../../game/engine/waveDirector';
+import type { WavePreview } from '../../game/engine/waveDirector';
+import { EnemyTypeName } from '../../types';
 import type { WaveState } from '../../types';
 
 vi.mock('../../game/audio/useAudio', () => ({
@@ -176,5 +179,96 @@ describe('TopBar', () => {
 
     await user.click(speed4x);
     expect(onSetGameSpeed).toHaveBeenCalledWith(4);
+  });
+});
+
+describe('TopBar wave preview', () => {
+  it('renders upcoming wave archetype, enemy counts, and boss indicator from nextWavePreview', () => {
+    const bossPreview: WavePreview = {
+      wave: 5,
+      archetypeId: WaveArchetypeId.BossAssault,
+      archetypeName: 'Boss Assault',
+      threatBudget: 43,
+      totalEnemies: 9,
+      countsByType: {
+        [EnemyTypeName.Drone]: 4,
+        [EnemyTypeName.Scout]: 2,
+        [EnemyTypeName.Heavy]: 2,
+        [EnemyTypeName.Titan]: 1,
+      },
+      hasBoss: true,
+    };
+
+    const waveState: WaveState = {
+      wave: 4,
+      phase: 'preparing',
+      nextWaveTime: 0,
+      enemiesAlive: 0,
+      enemiesRemainingToSpawn: 0,
+      timer: 4.5,
+      nextWavePreview: bossPreview,
+    };
+
+    const { rerender } = render(
+      <TopBar
+        lives={20}
+        money={150}
+        wave={4}
+        waveState={waveState}
+        onOpenSettings={() => {}}
+        onSkipWave={() => {}}
+        gameSpeed={1}
+        onSetGameSpeed={() => {}}
+      />,
+    );
+
+    const badge = screen.getByTestId('wave-preview');
+    expect(badge).toBeInTheDocument();
+    expect(badge).toHaveTextContent('Next W5');
+    expect(badge).toHaveTextContent('Boss Assault');
+    expect(badge).toHaveTextContent('Boss');
+    expect(badge).toHaveTextContent('4× Drone');
+    expect(badge).toHaveTextContent('2× Scout');
+    expect(badge).toHaveTextContent('2× Heavy');
+    expect(badge).toHaveTextContent('1× Titan');
+
+    const nonBossPreview: WavePreview = {
+      wave: 2,
+      archetypeId: WaveArchetypeId.Rush,
+      archetypeName: 'Scout Rush',
+      threatBudget: 21,
+      totalEnemies: 7,
+      countsByType: {
+        [EnemyTypeName.Scout]: 7,
+      },
+      hasBoss: false,
+    };
+
+    rerender(
+      <TopBar
+        lives={20}
+        money={150}
+        wave={1}
+        waveState={{
+          ...waveState,
+          wave: 1,
+          phase: 'active',
+          archetypeId: WaveArchetypeId.Vanguard,
+          archetypeName: 'Vanguard',
+          nextWavePreview: nonBossPreview,
+        }}
+        onOpenSettings={() => {}}
+        onSkipWave={() => {}}
+        gameSpeed={1}
+        onSetGameSpeed={() => {}}
+      />,
+    );
+
+    expect(screen.getByText('Vanguard')).toBeInTheDocument();
+    const updatedBadge = screen.getByTestId('wave-preview');
+    expect(updatedBadge).toHaveTextContent('Next W2');
+    expect(updatedBadge).toHaveTextContent('Scout Rush');
+    expect(updatedBadge).toHaveTextContent('7× Scout');
+    expect(updatedBadge).not.toHaveTextContent('Boss');
   });
 });
