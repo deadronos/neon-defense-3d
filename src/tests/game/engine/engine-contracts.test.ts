@@ -50,7 +50,7 @@ describe('mergePatch', () => {
     const base: EnginePatch = {
       towers: [],
       projectiles: [],
-      effects: [{ id: 'fx-1', type: 'hit', position: [0, 0, 0] }],
+      effects: [{ id: 'fx-1', type: 'hpHit', position: [0, 0, 0] }],
     };
     const next: EnginePatch = {
       towers: undefined,
@@ -190,8 +190,8 @@ describe('effect lifecycle', () => {
   it('removes an effect by id without mutating the original state', () => {
     const initial = applyEnginePatch(createInitialEngineState(), {
       effects: [
-        { id: 'fx-1', type: 'hit', position: [0, 0, 0] },
-        { id: 'fx-2', type: 'spawn', position: [1, 0, 1] },
+        { id: 'fx-1', type: 'hpHit', position: [0, 0, 0] },
+        { id: 'fx-2', type: 'shieldHit', position: [1, 0, 1] },
       ],
     });
 
@@ -204,8 +204,8 @@ describe('effect lifecycle', () => {
   it('engine reducer exposes a removeEffect action for renderer dispatch', () => {
     const initial = applyEnginePatch(createInitialEngineState(), {
       effects: [
-        { id: 'fx-1', type: 'hit', position: [0, 0, 0] },
-        { id: 'fx-2', type: 'spawn', position: [1, 0, 1] },
+        { id: 'fx-1', type: 'hpHit', position: [0, 0, 0] },
+        { id: 'fx-2', type: 'shieldHit', position: [1, 0, 1] },
       ],
     });
 
@@ -304,7 +304,7 @@ describe('runtime helpers', () => {
     const initial = {
       engine: applyEnginePatch(createInitialEngineState(), {
         pendingEvents: [{ type: 'MoneyAwarded', amount: 3 }],
-        effects: [{ id: 'fx-1', type: 'hit', position: [0, 0, 0] }],
+        effects: [{ id: 'fx-1', type: 'hpHit', position: [0, 0, 0] }],
       }),
       ui: createInitialUiState(),
     };
@@ -331,8 +331,8 @@ describe('runtime helpers', () => {
     const initial = {
       engine: applyEnginePatch(createInitialEngineState(), {
         effects: [
-          { id: 'fx-1', type: 'hit', position: [0, 0, 0] },
-          { id: 'fx-2', type: 'spawn', position: [1, 0, 1] },
+          { id: 'fx-1', type: 'hpHit', position: [0, 0, 0] },
+          { id: 'fx-2', type: 'shieldHit', position: [1, 0, 1] },
         ],
       }),
       ui: createInitialUiState(),

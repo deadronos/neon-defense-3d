@@ -1,5 +1,6 @@
 import type {
   ActiveSynergy,
+  EffectKind,
   EnemyTypeName,
   TargetingMode,
   TowerType,
@@ -50,6 +51,7 @@ export interface EngineProjectile {
   progress: number;
   damage: number;
   color: string;
+  weaponType?: TowerType;
   freezeDuration?: number;
   splashRadius?: number;
   lastTargetPosition?: EngineVector3;
@@ -57,7 +59,7 @@ export interface EngineProjectile {
 
 export interface EngineEffectIntent {
   id: string;
-  type: string;
+  type: EffectKind;
   position: EngineVector3;
   color?: string;
   scale?: number;

@@ -110,6 +110,7 @@ export const toProjectileEntity = (
     progress: projectile.progress,
     damage: projectile.damage,
     color: projectile.color,
+    weaponType: projectile.weaponType,
   };
 };
 

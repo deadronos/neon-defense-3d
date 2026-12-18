@@ -3,10 +3,12 @@
 import { describe, it, expect } from 'vitest';
 
 import { TOWER_CONFIGS } from '../../game/config/towerConfigs';
+import { MetaUpgradeId } from '../../game/metaProgression';
 import { calculateSynergies } from '../../game/synergies';
 import {
   calculateTowerRefundValue,
   calculateTowerTotalInvestment,
+  getPlacementPreviewStats,
   getTowerStats,
 } from '../../game/utils';
 import { TowerType, UpgradeType, SynergyType } from '../../types';
@@ -132,4 +134,69 @@ it('rewards Cryo and Missile adjacency and scales both effects with tower level'
   }
   expect(getTowerStats(TowerType.Cryo, 2).freezeDuration).toBe(2.4);
   expect(getTowerStats(TowerType.Missile, 2).splashRadius).toBeCloseTo(3.45);
+});
+
+describe('getPlacementPreviewStats', () => {
+  const sniperBase = TOWER_CONFIGS[TowerType.Sniper];
+
+  it('returns level-1 stats with no adjacency synergies', () => {
+    const stats = getPlacementPreviewStats(TowerType.Sniper, 1, 1, []);
+    expect(stats.range).toBe(sniperBase.range);
+    expect(stats.damage).toBe(sniperBase.damage);
+  });
+
+  it('applies Triangulation range and damage for an adjacent Sniper', () => {
+    const stats = getPlacementPreviewStats(TowerType.Sniper, 1, 1, [
+      { id: 'ally', type: TowerType.Sniper, gridPosition: [2, 1] },
+    ]);
+    expect(stats.range).toBeCloseTo(sniperBase.range * 1.2);
+    expect(stats.damage).toBeCloseTo(Math.floor(sniperBase.damage * 1.1));
+  });
+
+  it('applies Cover Fire receiver range when placing next to a Basic tower', () => {
+    const stats = getPlacementPreviewStats(TowerType.Sniper, 1, 1, [
+      { id: 'basic', type: TowerType.Basic, gridPosition: [1, 2] },
+    ]);
+    expect(stats.range).toBeCloseTo(sniperBase.range * 1.05);
+  });
+
+  it('applies Cover Fire source damage when placing a Basic tower next to any tower', () => {
+    const base = TOWER_CONFIGS[TowerType.Basic];
+    const stats = getPlacementPreviewStats(TowerType.Basic, 1, 1, [
+      { id: 'rapid', type: TowerType.Rapid, gridPosition: [0, 1] },
+    ]);
+    expect(stats.damage).toBeCloseTo(Math.floor(base.damage * 1.1));
+  });
+
+  it('ignores non-orthogonal towers', () => {
+    const stats = getPlacementPreviewStats(TowerType.Sniper, 1, 1, [
+      { id: 'ally', type: TowerType.Sniper, gridPosition: [2, 2] },
+    ]);
+    expect(stats.range).toBe(sniperBase.range);
+  });
+
+  it('includes global upgrades and meta bonuses with prospective synergies', () => {
+    const stats = getPlacementPreviewStats(
+      TowerType.Sniper,
+      1,
+      1,
+      [{ id: 'ally', type: TowerType.Sniper, gridPosition: [0, 1] }],
+      { [UpgradeType.GLOBAL_RANGE]: 4, [UpgradeType.GLOBAL_DAMAGE]: 2 },
+      { [MetaUpgradeId.TOWER_RANGE]: 2, [MetaUpgradeId.TOWER_DAMAGE]: 1 },
+    );
+    // range: 1 + 0.2 (global) + 0.06 (meta) + 0.2 (Triangulation)
+    expect(stats.range).toBeCloseTo(sniperBase.range * 1.46);
+    // damage: 1 + 0.1 (global) + 0.03 (meta) + 0.1 (Triangulation)
+    expect(stats.damage).toBeCloseTo(Math.floor(sniperBase.damage * 1.23));
+  });
+
+  it('does not mutate the input tower list and tolerates preview-id collisions', () => {
+    const towers = [
+      { id: '__placement_preview__', type: TowerType.Sniper, gridPosition: [2, 1] as const },
+    ];
+    const snapshot = JSON.parse(JSON.stringify(towers));
+    const stats = getPlacementPreviewStats(TowerType.Sniper, 1, 1, towers);
+    expect(stats.range).toBeCloseTo(sniperBase.range * 1.2);
+    expect(towers).toEqual(snapshot);
+  });
 });

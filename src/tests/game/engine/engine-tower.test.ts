@@ -70,6 +70,7 @@ describe('engine stepTowers', () => {
     expect(result.patch.projectiles?.[0]?.targetId).toBe('enemy-1');
     expect(result.patch.projectiles?.[0]?.origin).toEqual([0, 2, 0]);
     expect(result.patch.projectiles?.[0]?.color).toBe('#ff0055');
+    expect(result.patch.projectiles?.[0]?.weaponType).toBe(TowerType.Basic);
 
     expect(result.patch.towers).toHaveLength(1);
     expect(result.patch.towers?.[0]?.targetId).toBe('enemy-1');
@@ -242,7 +243,48 @@ describe('engine stepTowers', () => {
     const missile = projectiles.find((proj) => proj.id === 'projectile-2');
 
     expect(cryo?.freezeDuration).toBeGreaterThan(0);
+    expect(cryo?.weaponType).toBe(TowerType.Cryo);
     expect(missile?.splashRadius).toBeGreaterThan(0);
+    expect(missile?.weaponType).toBe(TowerType.Missile);
+  });
+
+  it('tags spawned projectiles with the firing tower type for every weapon', () => {
+    const types = [
+      TowerType.Basic,
+      TowerType.Rapid,
+      TowerType.Sniper,
+      TowerType.Cryo,
+      TowerType.Missile,
+    ];
+    const state = setupTowerTest(
+      types.map((type, index) => ({
+        id: `tower-${index}`,
+        type,
+        level: 1,
+        gridPosition: [0, 0] as [number, number],
+        lastFired: 0,
+      })),
+      [
+        {
+          id: 'enemy-1',
+          type: 'Drone',
+          pathIndex: 0,
+          progress: 0,
+          hp: 1000,
+          reward: 10,
+          speed: 0,
+        },
+      ],
+    );
+
+    const result = stepTowers(
+      state,
+      path,
+      { deltaMs: 16, nowMs: 3000, rng: () => 0.5 },
+      { tileSize: 2 },
+    );
+
+    expect(result.patch.projectiles?.map((proj) => proj.weaponType)).toEqual(types);
   });
 
   it('fires at extended range with GLOBAL_RANGE upgrade', () => {

@@ -51,7 +51,7 @@ export const canLinkTowers = (a: TowerType, b: TowerType) =>
  */
 /* eslint-disable complexity */
 export const calculateSynergies = (
-  towers: { id: string; type: string; gridPosition: readonly [number, number] }[],
+  towers: readonly { id: string; type: string; gridPosition: readonly [number, number] }[],
 ): Map<string, ActiveSynergy[]> => {
   const synergyMap = new Map<string, ActiveSynergy[]>();
   const towerMap = new Map<

@@ -8,7 +8,7 @@ import { gridKey } from '../../utils/gridKey';
  * @returns An array of Vector2 coordinates representing the path. Returns an empty array if no path is found.
  */
 // eslint-disable-next-line complexity
-export const generatePath = (mapLayout: number[][]): Vector2[] => {
+export const generatePath = (mapLayout: readonly (readonly number[])[]): Vector2[] => {
   let start: Vector2 | null = null;
   let end: Vector2 | null = null;
 

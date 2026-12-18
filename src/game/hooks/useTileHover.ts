@@ -3,11 +3,12 @@ import { useCallback, useEffect, useRef, useMemo } from 'react';
 import * as THREE from 'three';
 
 import { TileType } from '../../types';
+import type { TowerEntity, TowerType } from '../../types';
 import { gridKey } from '../../utils/gridKey';
 import { useWorld } from '../gameContexts';
 import { TILE_SIZE } from '../maps/mapLayouts';
 import { canLinkTowers } from '../synergies';
-import { getTowerStats } from '../utils';
+import { getPlacementPreviewStats } from '../utils';
 
 const NEIGHBORS = [
   [1, 0],
@@ -17,6 +18,28 @@ const NEIGHBORS = [
 ] as const;
 
 type Tile = { x: number; z: number; type: TileType };
+
+const resolvePlacementPreviewRange = (
+  selectedTower: TowerType | null,
+  tile: Tile,
+  towers: readonly TowerEntity[],
+  upgrades: Parameters<typeof getPlacementPreviewStats>[4],
+  metaUpgrades: Parameters<typeof getPlacementPreviewStats>[5],
+): number => {
+  if (!selectedTower) return 0;
+  return getPlacementPreviewStats(
+    selectedTower,
+    tile.x,
+    tile.z,
+    towers.map((tower) => ({
+      id: tower.id,
+      type: tower.type,
+      gridPosition: tower.gridPos,
+    })),
+    upgrades,
+    metaUpgrades,
+  ).range;
+};
 
 export const useTileHover = () => {
   const {
@@ -32,10 +55,6 @@ export const useTileHover = () => {
 
   const previewRef = useRef<THREE.Group>(null);
   const rangeRef = useRef<THREE.Mesh>(null);
-  const range = useMemo(
-    () => (selectedTower ? getTowerStats(selectedTower, 1, { upgrades, metaUpgrades }).range : 0),
-    [selectedTower, upgrades, metaUpgrades],
-  );
   const hoverMeshRef = useRef<THREE.Mesh>(null);
   const invalidMarkerRef = useRef<THREE.Group>(null);
   const hoverValidColor = useMemo(() => new THREE.Color('#00ff00'), []);
@@ -60,6 +79,18 @@ export const useTileHover = () => {
     }
   }, []);
 
+  const computePreviewRange = useCallback(
+    (tile: Tile) =>
+      resolvePlacementPreviewRange(
+        selectedTower,
+        tile,
+        renderStateRef.current.towers,
+        upgrades,
+        metaUpgrades,
+      ),
+    [metaUpgrades, renderStateRef, selectedTower, upgrades],
+  );
+
   useEffect(() => {
     hideHover();
     if (gameStatus !== 'playing') {
@@ -81,7 +112,8 @@ export const useTileHover = () => {
       preview.visible = valid && !!selectedTower;
       if (!preview.visible || !selectedTower) return;
       preview.position.set(tile.x * TILE_SIZE, 0.05, tile.z * TILE_SIZE);
-      rangeRef.current?.scale.set(range, range, 1);
+      const previewRange = computePreviewRange(tile);
+      rangeRef.current?.scale.set(previewRange, previewRange, 1);
       for (let index = 0; index < NEIGHBORS.length; index += 1) {
         const [dx, dz] = NEIGHBORS[index];
         const partner = renderStateRef.current.gridOccupancy.get(gridKey(tile.x + dx, tile.z + dz));
@@ -91,7 +123,7 @@ export const useTileHover = () => {
         link.rotation.y = Math.atan2(dx, dz);
       }
     },
-    [hoverInvalidColor, hoverValidColor, range, renderStateRef, selectedTower],
+    [computePreviewRange, hoverInvalidColor, hoverValidColor, renderStateRef, selectedTower],
   );
 
   const handlePointerMove = useCallback(

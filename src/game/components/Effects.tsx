@@ -5,19 +5,19 @@ import * as THREE from 'three';
 import { useRenderState } from '../gameContexts';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 
-import { spawnExplosion } from './effects/spawners';
+import { spawnEffectParticles, type RandomSource, type ShockwaveSpawn } from './effects/spawners';
 import { ensureInstanceColor, TEMP_COLOR } from './instancing/instancedUtils';
 import { ParticlePool } from './instancing/ParticlePool';
 
-const BASE_EXPLOSION_PARTICLES = 20;
-const MIN_EXPLOSION_PARTICLES = 4;
 const MAX_SHOCKWAVES = 64;
-const SHOCKWAVE_DEFAULT_DURATION = 0.45;
 const SHOCKWAVE_ROTATION_X = -Math.PI / 2;
+const SHOCKWAVE_Y_OFFSET = 0.08;
 
 interface ShockwaveBuffers {
   life: Float32Array;
   maxLife: Float32Array;
+  delay: Float32Array;
+  intensity: Float32Array;
   x: Float32Array;
   y: Float32Array;
   z: Float32Array;
@@ -53,11 +53,21 @@ const updateShockwaveRings = (
   let swCount = 0;
   for (let i = 0; i < MAX_SHOCKWAVES; i++) {
     if (shockwaves.life[i] <= 0) continue;
-    shockwaves.life[i] -= delta;
+
+    let step = delta;
+    if (shockwaves.delay[i] > 0) {
+      const skip = Math.min(step, shockwaves.delay[i]);
+      shockwaves.delay[i] -= skip;
+      step -= skip;
+      if (step <= 0) continue;
+    }
+
+    shockwaves.life[i] -= step;
     if (shockwaves.life[i] <= 0) {
       shockwaves.life[i] = 0;
       continue;
     }
+
     const remaining = shockwaves.life[i] / shockwaves.maxLife[i];
     const progress = 1 - remaining;
     const easeOut = 1 - (1 - progress) * (1 - progress);
@@ -71,7 +81,7 @@ const updateShockwaveRings = (
     dummy.updateMatrix();
     shockwaveMesh.setMatrixAt(swCount, dummy.matrix);
 
-    const intensity = remaining * 2.8;
+    const intensity = remaining * shockwaves.intensity[i];
     TEMP_COLOR.setRGB(
       shockwaves.r[i] * intensity,
       shockwaves.g[i] * intensity,
@@ -83,10 +93,35 @@ const updateShockwaveRings = (
   syncInstancedBufferRanges(shockwaveMesh, swCount);
 };
 
+const enqueueShockwaves = (
+  shockwaves: ShockwaveBuffers,
+  rings: readonly ShockwaveSpawn[],
+  position: readonly [number, number, number],
+) => {
+  for (const ring of rings) {
+    const idx = shockwaves.cursor;
+    shockwaves.cursor = (idx + 1) % MAX_SHOCKWAVES;
+    shockwaves.life[idx] = ring.duration;
+    shockwaves.maxLife[idx] = ring.duration;
+    shockwaves.delay[idx] = ring.delay;
+    shockwaves.intensity[idx] = ring.intensity;
+    shockwaves.x[idx] = position[0];
+    shockwaves.y[idx] = position[1] + SHOCKWAVE_Y_OFFSET;
+    shockwaves.z[idx] = position[2];
+    TEMP_COLOR.set(ring.colorHex);
+    shockwaves.r[idx] = TEMP_COLOR.r;
+    shockwaves.g[idx] = TEMP_COLOR.g;
+    shockwaves.b[idx] = TEMP_COLOR.b;
+    shockwaves.maxScale[idx] = ring.maxScale;
+  }
+};
+
 export const InstancedExplosions: React.FC<{
   remove: (id: string) => void;
   particleDensity?: number;
-}> = ({ remove, particleDensity = 1 }) => {
+  /** Optional random source forwarded to effect spawners for deterministic variation. */
+  random?: RandomSource;
+}> = ({ remove, particleDensity = 1, random }) => {
   const renderStateRef = useRenderState();
   const reducedMotion = usePrefersReducedMotion();
   const meshRef = useRef<THREE.InstancedMesh>(null);
@@ -102,6 +137,8 @@ export const InstancedExplosions: React.FC<{
     () => ({
       life: new Float32Array(MAX_SHOCKWAVES),
       maxLife: new Float32Array(MAX_SHOCKWAVES),
+      delay: new Float32Array(MAX_SHOCKWAVES),
+      intensity: new Float32Array(MAX_SHOCKWAVES),
       x: new Float32Array(MAX_SHOCKWAVES),
       y: new Float32Array(MAX_SHOCKWAVES),
       z: new Float32Array(MAX_SHOCKWAVES),
@@ -126,44 +163,26 @@ export const InstancedExplosions: React.FC<{
   }, [count]);
 
   useFrame((_, delta) => {
-    if (!meshRef.current) return;
+    const particleMesh = meshRef.current;
+    if (!particleMesh) return;
 
     const effects = renderStateRef.current.effects;
 
-    const effectiveDensity = reducedMotion ? Math.min(particleDensity, 0.4) : particleDensity;
-    const particleCount = Math.max(
-      MIN_EXPLOSION_PARTICLES,
-      Math.round(BASE_EXPLOSION_PARTICLES * Math.max(0.1, Math.min(1, effectiveDensity))),
-    );
-
     for (const effect of effects) {
-      if (!processedRef.current.has(effect.id)) {
-        processedRef.current.add(effect.id);
-        const colorHex = effect.color ?? '#ff0000';
-        spawnExplosion(
-          pool,
-          effect.position,
-          colorHex,
-          effect.id,
-          effect.duration,
-          effect.scale,
-          particleCount,
-        );
-
-        const idx = shockwaves.cursor;
-        shockwaves.cursor = (idx + 1) % MAX_SHOCKWAVES;
-        const duration = Math.min(effect.duration ?? SHOCKWAVE_DEFAULT_DURATION, 0.55);
-        shockwaves.life[idx] = duration;
-        shockwaves.maxLife[idx] = duration;
-        shockwaves.x[idx] = effect.position[0];
-        shockwaves.y[idx] = effect.position[1] + 0.08;
-        shockwaves.z[idx] = effect.position[2];
-        TEMP_COLOR.set(colorHex);
-        shockwaves.r[idx] = TEMP_COLOR.r;
-        shockwaves.g[idx] = TEMP_COLOR.g;
-        shockwaves.b[idx] = TEMP_COLOR.b;
-        shockwaves.maxScale[idx] = Math.max(0.8, (effect.scale ?? 0.4) * 3.0);
-      }
+      if (processedRef.current.has(effect.id)) continue;
+      processedRef.current.add(effect.id);
+      const result = spawnEffectParticles(pool, {
+        kind: effect.type,
+        position: effect.position,
+        color: effect.color,
+        effectId: effect.id,
+        duration: effect.duration,
+        scale: effect.scale,
+        density: particleDensity,
+        reducedMotion,
+        random,
+      });
+      enqueueShockwaves(shockwaves, result.shockwaves, effect.position);
     }
 
     const activeEffectIds = activeEffectIdsRef.current;
@@ -190,9 +209,9 @@ export const InstancedExplosions: React.FC<{
       dummy.scale.set(s, s, s);
       dummy.updateMatrix();
 
-      meshRef.current.setMatrixAt(listPos, dummy.matrix);
+      particleMesh.setMatrixAt(listPos, dummy.matrix);
       TEMP_COLOR.setRGB(pool.color[i * 3], pool.color[i * 3 + 1], pool.color[i * 3 + 2]);
-      meshRef.current.setColorAt(listPos, TEMP_COLOR);
+      particleMesh.setColorAt(listPos, TEMP_COLOR);
 
       const effectId = pool.associatedEffectId[i];
       if (effectId) activeEffectIds.add(effectId);
@@ -200,7 +219,7 @@ export const InstancedExplosions: React.FC<{
       listPos++;
     }
 
-    syncInstancedBufferRanges(meshRef.current, pool.activeListSize);
+    syncInstancedBufferRanges(particleMesh, pool.activeListSize);
     updateShockwaveRings(shockwaveRef.current, shockwaves, dummy, delta, reducedMotion);
 
     for (const e of effects) {

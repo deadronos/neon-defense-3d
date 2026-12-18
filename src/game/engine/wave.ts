@@ -190,6 +190,13 @@ export const stepWave = (
       );
       idCounters = spawnResult.idCounters;
       spawnList.push(spawnResult.enemy);
+      if (isBoss) {
+        events.immediate.push({
+          type: 'BossSpawned',
+          enemyId: spawnResult.enemy.id,
+          wave: waveState.wave,
+        });
+      }
       timerMs += isBoss ? spawnIntervalMs * 1.5 : spawnIntervalMs;
       remaining -= 1;
     }

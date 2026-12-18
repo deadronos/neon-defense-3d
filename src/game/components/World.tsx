@@ -3,18 +3,24 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 
 import * as THREE from 'three';
 
 import { TileType } from '../../types';
+import { gridKey } from '../../utils/gridKey';
 import { useWorld } from '../gameContexts';
 import { createGridGeometry } from '../geometry/grid';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { useTileHover } from '../hooks/useTileHover';
 import { TILE_SIZE, MAP_WIDTH, MAP_HEIGHT } from '../maps/mapLayouts';
+import { resolveMapVisualTheme } from '../render/mapThemes';
+import { computePathProgressByTile } from '../render/pathFlow';
 import {
-  createTileMaterial,
-  createGridMaterial,
+  createTerrainMaterials,
+  disposeTerrainMaterials,
   updateTerrainShaderUniforms,
 } from '../render/tileShaders';
 
 type Tile = { x: number; z: number; type: TileType };
+
+const TILE_INSTANCE_CAPACITY = MAP_WIDTH * MAP_HEIGHT;
+const PATH_PROGRESS_ATTRIBUTE = 'aPathProgress';
 
 const TILE_GEOMETRY = new THREE.PlaneGeometry(TILE_SIZE * 0.95, TILE_SIZE * 0.95);
 // Expand bounding sphere to ensure checking the bounding sphere doesn't cull instances far from origin
@@ -22,16 +28,9 @@ const TILE_GEOMETRY = new THREE.PlaneGeometry(TILE_SIZE * 0.95, TILE_SIZE * 0.95
 TILE_GEOMETRY.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 100);
 const TILE_ROTATION = new THREE.Euler(-Math.PI / 2, 0, 0);
 
-const TILE_COLORS: Record<TileType, string> = {
-  [TileType.Grass]: '#0b1020',
-  [TileType.Path]: '#0b3a5a',
-  [TileType.Spawn]: '#5a1b1b',
-  [TileType.Base]: '#3b1b5a',
-};
-
 // eslint-disable-next-line max-lines-per-function
 export const World = React.memo(() => {
-  const { mapGrid } = useWorld();
+  const { mapGrid, currentMapIndex } = useWorld();
 
   const grassMeshRef = useRef<THREE.InstancedMesh>(null);
   const pathMeshRef = useRef<THREE.InstancedMesh>(null);
@@ -55,30 +54,21 @@ export const World = React.memo(() => {
 
   const reducedMotion = usePrefersReducedMotion();
 
-  // Create shader materials
-  const gridMaterial = useMemo(() => createGridMaterial(), []);
-
-  const grassMaterial = useMemo(
-    () => createTileMaterial(TILE_COLORS[TileType.Grass], TileType.Grass),
-    [],
-  );
-  const pathMaterial = useMemo(
-    () => createTileMaterial(TILE_COLORS[TileType.Path], TileType.Path),
-    [],
-  );
-  const spawnMaterial = useMemo(
-    () => createTileMaterial(TILE_COLORS[TileType.Spawn], TileType.Spawn),
-    [],
-  );
-  const baseMaterial = useMemo(
-    () => createTileMaterial(TILE_COLORS[TileType.Base], TileType.Base),
-    [],
+  const theme = useMemo(
+    () => resolveMapVisualTheme(currentMapIndex, mapGrid),
+    [currentMapIndex, mapGrid],
   );
 
-  const terrainMaterials = useMemo(
-    () => [gridMaterial, grassMaterial, pathMaterial, spawnMaterial, baseMaterial],
-    [gridMaterial, grassMaterial, pathMaterial, spawnMaterial, baseMaterial],
-  );
+  // Rebuild terrain materials whenever the resolved map theme changes.
+  const terrainMaterials = useMemo(() => createTerrainMaterials(theme), [theme]);
+  const {
+    grid: gridMaterial,
+    grass: grassMaterial,
+    path: pathMaterial,
+    spawn: spawnMaterial,
+    base: baseMaterial,
+  } = terrainMaterials;
+
   const smoothHoverRef = useRef({
     x: -999,
     z: -999,
@@ -100,19 +90,11 @@ export const World = React.memo(() => {
     const lerpRate = reducedMotion ? 1 : Math.min(1, delta * 12);
     smoothHover.active += (targetHover.active - smoothHover.active) * lerpRate;
 
-    updateTerrainShaderUniforms(terrainMaterials, time, reducedMotion, smoothHover);
+    updateTerrainShaderUniforms(terrainMaterials.all, time, reducedMotion, smoothHover);
   });
 
-  // Cleanup materials on unmount
-  useEffect(() => {
-    return () => {
-      gridMaterial.dispose();
-      grassMaterial.dispose();
-      pathMaterial.dispose();
-      spawnMaterial.dispose();
-      baseMaterial.dispose();
-    };
-  }, [gridMaterial, grassMaterial, pathMaterial, spawnMaterial, baseMaterial]);
+  // Cleanup the active material set on theme change or unmount.
+  useEffect(() => () => disposeTerrainMaterials(terrainMaterials), [terrainMaterials]);
 
   const tilesByType = useMemo(() => {
     const grass: Tile[] = [];
@@ -151,6 +133,22 @@ export const World = React.memo(() => {
 
   useEffect(() => () => gridGeometry.dispose(), [gridGeometry]);
 
+  // Clone the shared tile geometry so per-map path progress data stays owned by this component.
+  const { tileGeometry, pathProgressAttribute } = useMemo(() => {
+    const geometry = TILE_GEOMETRY.clone();
+    const attribute = new THREE.InstancedBufferAttribute(
+      new Float32Array(TILE_INSTANCE_CAPACITY),
+      1,
+    );
+    attribute.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute(PATH_PROGRESS_ATTRIBUTE, attribute);
+    return { tileGeometry: geometry, pathProgressAttribute: attribute };
+  }, []);
+
+  useEffect(() => () => tileGeometry.dispose(), [tileGeometry]);
+
+  const pathProgressByTile = useMemo(() => computePathProgressByTile(mapGrid), [mapGrid]);
+
   const syncInstances = useCallback(
     (mesh: THREE.InstancedMesh | null, tiles: Tile[]) => {
       if (!mesh) return;
@@ -172,7 +170,14 @@ export const World = React.memo(() => {
     syncInstances(pathMeshRef.current, tilesByType.path);
     syncInstances(spawnMeshRef.current, tilesByType.spawn);
     syncInstances(baseMeshRef.current, tilesByType.base);
-  }, [syncInstances, tilesByType]);
+
+    const pathTiles = tilesByType.path;
+    for (let index = 0; index < pathTiles.length; index += 1) {
+      const tile = pathTiles[index];
+      pathProgressAttribute.setX(index, pathProgressByTile.get(gridKey(tile.x, tile.z)) ?? 0);
+    }
+    pathProgressAttribute.needsUpdate = true;
+  }, [syncInstances, tilesByType, pathProgressByTile, pathProgressAttribute, terrainMaterials]);
 
   return (
     <group
@@ -184,7 +189,8 @@ export const World = React.memo(() => {
     >
       <instancedMesh
         ref={grassMeshRef}
-        args={[TILE_GEOMETRY, grassMaterial, MAP_WIDTH * MAP_HEIGHT]}
+        args={[tileGeometry, undefined, TILE_INSTANCE_CAPACITY]}
+        material={grassMaterial}
         frustumCulled={false}
         onPointerMove={handlePointerMove(tilesByType.grass)}
         onPointerOut={handlePointerOut}
@@ -193,7 +199,8 @@ export const World = React.memo(() => {
 
       <instancedMesh
         ref={pathMeshRef}
-        args={[TILE_GEOMETRY, pathMaterial, MAP_WIDTH * MAP_HEIGHT]}
+        args={[tileGeometry, undefined, TILE_INSTANCE_CAPACITY]}
+        material={pathMaterial}
         frustumCulled={false}
         onPointerMove={handlePointerMove(tilesByType.path)}
         onPointerOut={handlePointerOut}
@@ -202,7 +209,8 @@ export const World = React.memo(() => {
 
       <instancedMesh
         ref={spawnMeshRef}
-        args={[TILE_GEOMETRY, spawnMaterial, MAP_WIDTH * MAP_HEIGHT]}
+        args={[tileGeometry, undefined, TILE_INSTANCE_CAPACITY]}
+        material={spawnMaterial}
         frustumCulled={false}
         onPointerMove={handlePointerMove(tilesByType.spawn)}
         onPointerOut={handlePointerOut}
@@ -211,7 +219,8 @@ export const World = React.memo(() => {
 
       <instancedMesh
         ref={baseMeshRef}
-        args={[TILE_GEOMETRY, baseMaterial, MAP_WIDTH * MAP_HEIGHT]}
+        args={[tileGeometry, undefined, TILE_INSTANCE_CAPACITY]}
+        material={baseMaterial}
         frustumCulled={false}
         onPointerMove={handlePointerMove(tilesByType.base)}
         onPointerOut={handlePointerOut}

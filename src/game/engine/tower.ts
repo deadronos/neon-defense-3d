@@ -184,6 +184,7 @@ export const stepTowers = (
       progress: 0,
       damage: stats.damage,
       color,
+      weaponType: tower.type,
       freezeDuration: stats.freezeDuration,
       splashRadius: stats.splashRadius,
       lastTargetPosition: allocTargetPosition(targetPositionPool, targetX, targetY, targetZ),

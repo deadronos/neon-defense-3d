@@ -24,6 +24,8 @@ export interface RenderState {
 
   /** Previous frame positions for interpolation (enemy id -> position). */
   previousEnemyPositions: Map<string, Position3>;
+  /** Previous frame yaw headings for shortest-angle interpolation (enemy id -> radians). */
+  previousEnemyHeadings: Map<string, number>;
   /** Previous frame positions for interpolation (projectile id -> position). */
   previousProjectilePositions: Map<string, Position3>;
   /** Last known projectile positions for interpolation. */
@@ -40,6 +42,7 @@ export const createInitialRenderState = (): RenderState => ({
   enemiesById: new Map(),
   gridOccupancy: new Map(),
   previousEnemyPositions: new Map(),
+  previousEnemyHeadings: new Map(),
   previousProjectilePositions: new Map(),
   projectilePositions: new Map(),
   renderAlpha: 0,

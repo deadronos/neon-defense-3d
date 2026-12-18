@@ -3,12 +3,14 @@ import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { InstancedExplosions } from '../../game/components/Effects';
+import type { RandomSource } from '../../game/components/effects/spawners';
 import { InstancedEnemies } from '../../game/components/Enemies';
 import { InstancedTowers } from '../../game/components/InstancedTowers';
 import type { InstancedUpdaterOptions } from '../../game/components/instancing/useInstancedUpdater';
 import { TOWER_CONFIGS } from '../../game/config/towerConfigs';
+import { createDeterministicRng } from '../../game/engine/rng';
 import { createInitialRenderState, type RenderState } from '../../game/renderStateUtils';
-import { TowerType, type EnemyEntity, type TowerEntity } from '../../types';
+import { TowerType, type EffectEntity, type EnemyEntity, type TowerEntity } from '../../types';
 
 const mockState = vi.hoisted(() => ({
   reducedMotion: false,
@@ -60,6 +62,104 @@ const patchDomMesh = (el: Element, real: THREE.InstancedMesh) => {
     setMatrixAt: real.setMatrixAt.bind(real),
     setColorAt: real.setColorAt.bind(real),
   });
+};
+
+const mountInstancedEffects = (props: { random?: RandomSource } = {}) => {
+  const remove = vi.fn();
+  const { container, unmount } = render(<InstancedExplosions remove={remove} {...props} />);
+  const instancedMeshes = container.querySelectorAll('instancedmesh');
+  if (instancedMeshes.length !== 2) {
+    throw new Error(`Expected 2 instanced meshes, received ${instancedMeshes.length}`);
+  }
+  const realParticleMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(),
+    new THREE.MeshBasicMaterial(),
+    2000,
+  );
+  const realShockwaveMesh = new THREE.InstancedMesh(
+    new THREE.RingGeometry(),
+    new THREE.MeshBasicMaterial(),
+    64,
+  );
+  patchDomMesh(instancedMeshes[0], realParticleMesh);
+  patchDomMesh(instancedMeshes[1], realShockwaveMesh);
+
+  return {
+    remove,
+    particleMesh: instancedMeshes[0] as unknown as THREE.InstancedMesh,
+    shockwaveMesh: instancedMeshes[1] as unknown as THREE.InstancedMesh,
+    dispose: () => {
+      unmount();
+      realParticleMesh.geometry.dispose();
+      (realParticleMesh.material as THREE.Material).dispose();
+      realShockwaveMesh.geometry.dispose();
+      (realShockwaveMesh.material as THREE.Material).dispose();
+    },
+  };
+};
+
+const typedEffectFixtures = (): EffectEntity[] => [
+  {
+    id: 'fx-hp',
+    type: 'hpHit',
+    position: [0, 0, 0],
+    color: '#ffffff',
+    scale: 0.4,
+    duration: 0.35,
+  },
+  {
+    id: 'fx-shield',
+    type: 'shieldHit',
+    position: [1, 0, 1],
+    color: '#ffffff',
+    scale: 0.4,
+    duration: 0.45,
+  },
+  {
+    id: 'fx-freeze',
+    type: 'freeze',
+    position: [2, 0, 2],
+    color: '#ffffff',
+    scale: 0.4,
+    duration: 0.55,
+  },
+  {
+    id: 'fx-splash',
+    type: 'splash',
+    position: [3, 0, 3],
+    color: '#00ffff',
+    scale: 1,
+    duration: 0.5,
+  },
+  {
+    id: 'fx-death',
+    type: 'death',
+    position: [4, 0, 4],
+    color: '#ff0055',
+    scale: 0.4,
+    duration: 0.8,
+  },
+];
+
+const renderDeterministicDeathEffect = () => {
+  const { particleMesh, dispose } = mountInstancedEffects({
+    random: createDeterministicRng(42),
+  });
+  mockState.renderState.effects = [
+    {
+      id: 'fx-deterministic',
+      type: 'death',
+      position: [1, 0, 1],
+      color: '#ffffff',
+      scale: 0.4,
+      duration: 0.8,
+    },
+  ];
+  mockState.effectsFrame?.({}, 0.05);
+  const snapshot = Array.from(particleMesh.instanceMatrix.array);
+  const count = particleMesh.count;
+  dispose();
+  return { snapshot, count };
 };
 
 beforeEach(() => {
@@ -236,7 +336,7 @@ it('spawns shockwave rings alongside explosion particles and removes expired eff
   mockState.renderState.effects = [
     {
       id: 'fx-1',
-      type: 'explosion',
+      type: 'death',
       position: [2, 0.5, 4],
       color: '#00ffff',
       scale: 1.0,
@@ -260,4 +360,78 @@ it('spawns shockwave rings alongside explosion particles and removes expired eff
     shockwaveMesh.geometry.dispose();
     (shockwaveMesh.material as THREE.Material).dispose();
   }
+});
+
+it('differentiates typed effects by particle count and shockwave rings', () => {
+  const { remove, particleMesh, shockwaveMesh, dispose } = mountInstancedEffects();
+  try {
+    mockState.renderState.effects = typedEffectFixtures();
+
+    mockState.effectsFrame?.({}, 0.1);
+
+    expect(particleMesh.count).toBe(82);
+    expect(shockwaveMesh.count).toBe(5);
+    expect(remove).not.toHaveBeenCalled();
+  } finally {
+    dispose();
+  }
+});
+
+it('caps particles and collapses multi-ring shockwaves under reduced motion', () => {
+  mockState.reducedMotion = true;
+  const { particleMesh, shockwaveMesh, dispose } = mountInstancedEffects();
+  try {
+    mockState.renderState.effects = typedEffectFixtures();
+
+    mockState.effectsFrame?.({}, 0.1);
+
+    expect(particleMesh.count).toBe(33);
+    expect(shockwaveMesh.count).toBe(4);
+  } finally {
+    dispose();
+  }
+});
+
+it('renders legacy or missing effect kinds with the death fallback and removes them after expiry', () => {
+  const { remove, particleMesh, shockwaveMesh, dispose } = mountInstancedEffects();
+  try {
+    const legacyExplosion = {
+      id: 'legacy-explosion',
+      type: 'explosion',
+      position: [1, 0, 1],
+      color: '#00ffff',
+      scale: 0.4,
+      duration: 0.4,
+    } as unknown as EffectEntity;
+    const missingKind = {
+      id: 'missing-kind',
+      position: [2, 0, 2],
+      color: '#ff0000',
+      scale: 0.4,
+      duration: 0.4,
+    } as EffectEntity;
+    mockState.renderState.effects = [legacyExplosion, missingKind];
+
+    mockState.effectsFrame?.({}, 0.1);
+    expect(particleMesh.count).toBe(40);
+    expect(shockwaveMesh.count).toBe(2);
+    expect(remove).not.toHaveBeenCalled();
+
+    mockState.effectsFrame?.({}, 0.5);
+    expect(remove).toHaveBeenCalledWith('legacy-explosion');
+    expect(remove).toHaveBeenCalledWith('missing-kind');
+    expect(particleMesh.count).toBe(0);
+    expect(shockwaveMesh.count).toBe(0);
+  } finally {
+    dispose();
+  }
+});
+
+it('forwards an injected random source to effect spawners deterministically', () => {
+  const first = renderDeterministicDeathEffect();
+  const second = renderDeterministicDeathEffect();
+
+  expect(first.count).toBe(20);
+  expect(second.count).toBe(first.count);
+  expect(second.snapshot).toEqual(first.snapshot);
 });

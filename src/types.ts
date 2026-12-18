@@ -151,6 +151,8 @@ export interface EnemyEntity {
   abilityActiveTimer: number;
   /** Visual-only hit flash intensity (0..1), decayed by renderer. */
   hitFlash?: number;
+  /** Yaw heading in radians (atan2(dx, dz)) facing the enemy's travel direction. */
+  heading?: number;
 }
 
 /**
@@ -175,6 +177,8 @@ export interface ProjectileEntity {
   damage: number;
   /** Color of the projectile. */
   color: string;
+  /** Tower type that fired the projectile; renderer falls back to Basic when absent. */
+  weaponType?: TowerType;
 }
 
 /**
@@ -243,13 +247,31 @@ export interface TowerEntity {
 }
 
 /**
+ * Closed union of impact effect kinds emitted by the engine.
+ */
+export const EffectKind = {
+  /** Non-lethal hit point damage. */
+  HpHit: 'hpHit',
+  /** Shield absorbed damage. */
+  ShieldHit: 'shieldHit',
+  /** Freeze status applied. */
+  Freeze: 'freeze',
+  /** Splash damage impact. */
+  Splash: 'splash',
+  /** Enemy destroyed. */
+  Death: 'death',
+} as const;
+
+export type EffectKind = (typeof EffectKind)[keyof typeof EffectKind];
+
+/**
  * Represents a visual effect entity (particles, explosions, etc.).
  */
 export interface EffectEntity {
   /** Unique identifier for the effect. */
   id: string;
-  /** Type of the effect (optional). */
-  type?: string;
+  /** Kind of impact effect; renderer falls back to a default profile when absent or legacy. */
+  type?: EffectKind;
   /** World position of the effect. */
   position: Position3;
   /** Color of the effect. */

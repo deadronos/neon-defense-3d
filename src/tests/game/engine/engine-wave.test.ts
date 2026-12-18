@@ -58,6 +58,30 @@ describe('engine wave prep and start', () => {
 });
 
 describe('engine wave spawning', () => {
+  it.each([
+    [5, 1],
+    [10, 2],
+  ])('emits BossSpawned for each boss spawned on wave %i', (wave, bossCount) => {
+    const state = applyEnginePatch(createInitialEngineState(), {
+      wave: {
+        wave: wave - 1,
+        phase: 'preparing',
+        enemiesRemainingToSpawn: 0,
+        enemiesAlive: 0,
+        timerMs: 0,
+        spawnIntervalMs: 1000,
+      },
+    });
+    const started = stepWave(state, path, makeContext(0));
+    const spawned = stepWave(applyEnginePatch(state, started.patch), path, makeContext(100_000));
+    const bosses = (spawned.patch.enemies ?? []).filter((enemy) => enemy.type === 'Titan');
+
+    expect(bosses).toHaveLength(bossCount);
+    expect(spawned.events.immediate).toEqual(
+      bosses.map((boss) => ({ type: 'BossSpawned', enemyId: boss.id, wave })),
+    );
+  });
+
   it('spawns enemies on interval using deterministic rng and increments id counters', () => {
     let engine = createInitialEngineState();
     const startResult = stepWave(engine, path, makeContext(5000));

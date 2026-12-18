@@ -24,7 +24,7 @@ const createState = (): EngineState => ({
       color: '#ffffff',
     },
   ],
-  effects: [{ id: 'fx1', type: 'explosion', position: [2, 0, 4] }],
+  effects: [{ id: 'fx1', type: 'death', position: [2, 0, 4] }],
   wave: null,
   idCounters: { enemy: 0, tower: 0, projectile: 0, effect: 0 },
   pendingEvents: [],

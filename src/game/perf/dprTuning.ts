@@ -21,6 +21,8 @@ export interface QualityTierProfile {
   enablePostProcessing: boolean;
   enableTrails: boolean;
   particleDensity: number;
+  /** Scales event-driven camera/screen feedback; 0 disables feedback entirely. */
+  feedbackIntensity: number;
   starCount: number;
 }
 
@@ -31,6 +33,7 @@ export const QUALITY_PROFILES: Record<AdaptiveQualityTier, QualityTierProfile> =
     enablePostProcessing: true,
     enableTrails: true,
     particleDensity: 1,
+    feedbackIntensity: 1,
     starCount: 3000,
   },
   medium: {
@@ -39,6 +42,7 @@ export const QUALITY_PROFILES: Record<AdaptiveQualityTier, QualityTierProfile> =
     enablePostProcessing: true,
     enableTrails: false,
     particleDensity: 0.55,
+    feedbackIntensity: 0.65,
     starCount: 1800,
   },
   low: {
@@ -47,6 +51,7 @@ export const QUALITY_PROFILES: Record<AdaptiveQualityTier, QualityTierProfile> =
     enablePostProcessing: false,
     enableTrails: false,
     particleDensity: 0.25,
+    feedbackIntensity: 0.3,
     starCount: 1200,
   },
 };
@@ -188,5 +193,6 @@ export const resolveEffectiveQualityProfile = (
   return {
     ...base,
     particleDensity: Math.min(base.particleDensity, 0.5),
+    feedbackIntensity: 0,
   };
 };
