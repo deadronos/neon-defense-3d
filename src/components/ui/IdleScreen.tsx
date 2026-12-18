@@ -1,5 +1,7 @@
 import React from 'react';
 
+import { ProceduralMapPreview } from './ProceduralMapPreview';
+
 interface IdleScreenProps {
   onStart: () => void;
   onOpenTechTree?: () => void;
@@ -94,6 +96,13 @@ export const IdleScreen: React.FC<IdleScreenProps> = ({
                 RND
               </button>
             </div>
+
+            {seed.trim().length > 0 ? (
+              <ProceduralMapPreview
+                seed={seed}
+                onReroll={() => setSeed(Math.random().toString(36).substring(7).toUpperCase())}
+              />
+            ) : null}
 
             <button
               onClick={handleRogueStart}

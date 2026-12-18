@@ -1,6 +1,6 @@
 import { TileType } from '../../types';
 import { MAP_HEIGHT, MAP_WIDTH } from '../maps/mapLayouts';
-import { generatePath } from '../maps/pathfinding';
+import { buildWalkableRoutes } from '../maps/pathfinding';
 
 import type { SaveV1 } from './types';
 import { isRecord } from './utils';
@@ -24,10 +24,12 @@ const isMapLayout = (layout: unknown): layout is number[][] => {
     return false;
   const map = layout as number[][];
   const cells = map.flat();
+  const spawnCount = cells.filter((tile) => tile === TileType.Spawn).length;
   return (
-    cells.filter((tile) => tile === TileType.Spawn).length === 1 &&
+    spawnCount >= 1 &&
+    spawnCount <= 4 &&
     cells.filter((tile) => tile === TileType.Base).length === 1 &&
-    generatePath(map).length > 0
+    buildWalkableRoutes(map).length === spawnCount
   );
 };
 
