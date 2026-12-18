@@ -756,4 +756,156 @@ describe('engine stepProjectiles', () => {
     expect(result.patch.effects).toBeUndefined();
     expect(result.events.deferred).toEqual([]);
   });
+
+  it('mitigates unpierced HP damage on armored Heavy/Titan enemies while Sniper ignores armor', () => {
+    const state = setupProjectileTest(
+      [
+        {
+          id: 'basic-hit',
+          origin: [0, 2, 0],
+          targetId: 'heavy-1',
+          speed: 20,
+          progress: 0.99,
+          damage: 20,
+          color: '#ff0055',
+          weaponType: TowerType.Basic,
+        },
+        {
+          id: 'sniper-hit',
+          origin: [0, 2, 0],
+          targetId: 'titan-1',
+          speed: 120,
+          progress: 0,
+          damage: 100,
+          color: '#f9f871',
+          weaponType: TowerType.Sniper,
+          behavior: ProjectileBehavior.Hitscan,
+        },
+      ],
+      [
+        { id: 'heavy-1', type: 'Heavy', pathIndex: 0, progress: 0, hp: 150, shield: 0 },
+        { id: 'titan-1', type: 'Titan', pathIndex: 0, progress: 0.5, hp: 600, shield: 0 },
+      ],
+    );
+
+    const result = stepProjectiles(
+      state,
+      path,
+      { deltaMs: 100, nowMs: 2000, rng: () => 0.5 },
+      { tileSize: 2 },
+    );
+
+    const byId = new Map((result.patch.enemies ?? []).map((e) => [e.id, e] as const));
+    // Heavy has 25% armor -> Basic 20 dmg deals 15 HP dmg.
+    expect(byId.get('heavy-1')?.hp).toBeCloseTo(135, 5);
+    // Titan has 35% armor -> Sniper ignores 100% armor and deals full 100 HP dmg.
+    expect(byId.get('titan-1')?.hp).toBeCloseTo(500, 5);
+    expect(result.events.deferred).toContainEqual({ type: 'DamageDealt', amount: 115 });
+  });
+
+  it('applies Cryo 2x shield disruption and carries remaining raw damage through armor', () => {
+    const state = setupProjectileTest(
+      [
+        {
+          id: 'cryo-hit',
+          origin: [0, 2, 0],
+          targetId: 'heavy-1',
+          speed: 18,
+          progress: 0.99,
+          damage: 10,
+          color: '#00ffff',
+          weaponType: TowerType.Cryo,
+          freezeDuration: 2.0,
+        },
+      ],
+      [{ id: 'heavy-1', type: 'Heavy', pathIndex: 0, progress: 0, hp: 150, shield: 12 }],
+    );
+
+    // 10 raw dmg * 2.0 shieldMultiplier = 20 shield potential -> breaks 12 shield (consumes 6 raw).
+    // Remaining 4 raw dmg against Heavy 25% armor -> 3 HP dmg.
+    // Total dealt = 12 + 3 = 15.
+    const result = stepProjectiles(
+      state,
+      path,
+      { deltaMs: 100, nowMs: 2000, rng: () => 0.5 },
+      { tileSize: 2 },
+    );
+
+    const heavy = result.patch.enemies?.[0];
+    expect(heavy?.shield).toBe(0);
+    expect(heavy?.hp).toBeCloseTo(147, 5);
+    expect(heavy?.frozen).toBe(2);
+    expect(heavy?.timeSinceLastHit).toBe(0);
+    expect(result.events.deferred).toContainEqual({ type: 'DamageDealt', amount: 15 });
+  });
+
+  it('applies per-weapon profiles across multiple hits on the same enemy in one tick', () => {
+    const state = setupProjectileTest(
+      [
+        {
+          id: 'cryo-1',
+          origin: [0, 2, 0],
+          targetId: 'heavy-1',
+          speed: 18,
+          progress: 0.99,
+          damage: 5,
+          color: '#00ffff',
+          weaponType: TowerType.Cryo,
+          freezeDuration: 2,
+        },
+        {
+          id: 'basic-1',
+          origin: [0, 2, 0],
+          targetId: 'heavy-1',
+          speed: 24,
+          progress: 0.99,
+          damage: 20,
+          color: '#ff0055',
+          weaponType: TowerType.Basic,
+        },
+      ],
+      [{ id: 'heavy-1', type: 'Heavy', pathIndex: 0, progress: 0, hp: 100, shield: 10 }],
+    );
+
+    // Cryo 5 dmg * 2 = 10 shield dmg (breaks shield cleanly to 0).
+    // Basic 20 dmg vs Heavy 25% armor = 15 HP dmg (hp 100 -> 85).
+    const result = stepProjectiles(
+      state,
+      path,
+      { deltaMs: 100, nowMs: 2000, rng: () => 0.5 },
+      { tileSize: 2 },
+    );
+
+    const heavy = result.patch.enemies?.[0];
+    expect(heavy?.shield).toBe(0);
+    expect(heavy?.hp).toBeCloseTo(85, 5);
+    expect(result.patch.effects?.map((fx) => fx.type)).toEqual(['shieldHit', 'hpHit', 'freeze']);
+    expect(result.events.deferred).toEqual([{ type: 'DamageDealt', amount: 25 }]);
+  });
+
+  it('stays backward-compatible when weaponType is omitted on armored targets', () => {
+    const state = setupProjectileTest(
+      [
+        {
+          id: 'legacy-1',
+          origin: [0, 2, 0],
+          targetId: 'heavy-1',
+          speed: 20,
+          progress: 0.99,
+          damage: 20,
+          color: '#fff',
+        },
+      ],
+      [{ id: 'heavy-1', type: 'Heavy', pathIndex: 0, progress: 0, hp: 100, shield: 0 }],
+    );
+
+    const result = stepProjectiles(
+      state,
+      path,
+      { deltaMs: 100, nowMs: 2000, rng: () => 0.5 },
+      { tileSize: 2 },
+    );
+
+    expect(result.patch.enemies?.[0]?.hp).toBeCloseTo(85, 5);
+  });
 });

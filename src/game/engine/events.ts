@@ -1,6 +1,14 @@
+import type { EnemyTypeName } from '../../types';
+
+export interface EnemyBreach {
+  enemyId: string;
+  enemyType: EnemyTypeName;
+  leakCost: number;
+}
+
 export type EngineEvent =
   | { type: 'MoneyAwarded'; amount: number; reason?: string }
-  | { type: 'LivesLost'; amount: number; source?: string }
+  | { type: 'LivesLost'; amount: number; source?: string; breaches?: EnemyBreach[] }
   | { type: 'DamageDealt'; amount: number }
   | { type: 'EnemyKilled'; enemyId: string; reward: number }
   | { type: 'WaveStarted'; wave: number }

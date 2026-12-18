@@ -1,5 +1,5 @@
-import { UpgradeType } from '../../types';
-import type { GraphicsQuality, TowerType, UpgradeLevels } from '../../types';
+import { EnemyTypeName, UpgradeType } from '../../types';
+import type { BreachAlert, GraphicsQuality, TowerType, UpgradeLevels } from '../../types';
 import {
   createInitialMetaProgression,
   getMetaBonuses,
@@ -20,7 +20,7 @@ import {
 } from '../progression';
 import { getResearchCost, MAX_RESEARCH_LEVEL } from '../utils';
 
-import type { EngineEvent } from './events';
+import type { EnemyBreach, EngineEvent } from './events';
 import { DEFAULT_RUN_SEED } from './rng';
 
 export const MAX_LIVES = 20;
@@ -54,6 +54,7 @@ export interface UiState {
     subtext?: string;
     id: number;
   } | null;
+  breachAlert: BreachAlert | null;
   // Procedural
   gameMode: 'CLASSIC' | 'ROGUELITE';
   roguePhase: number;
@@ -80,6 +81,7 @@ export type UiAction =
   | { type: 'setSelectedEntity'; id: string | null }
   | { type: 'applyEngineEvents'; events: EngineEvent[] }
   | { type: 'setAnnouncement'; announcement: UiState['announcement'] }
+  | { type: 'clearBreachAlert' }
   | { type: 'setGameMode'; mode: 'CLASSIC' | 'ROGUELITE' }
   | { type: 'startRogueliteRun'; seed: string }
   | { type: 'nextRoguePhase'; seed: string; layout: number[][] | null }
@@ -105,6 +107,7 @@ export const createInitialUiState = (): UiState => ({
   lastRunShardsAwarded: 0,
   sessionNonce: 0,
   announcement: null,
+  breachAlert: null,
   gameMode: 'CLASSIC',
   roguePhase: 1,
   roguePhaseCompleted: false,
@@ -113,12 +116,80 @@ export const createInitialUiState = (): UiState => ({
   runSeed: DEFAULT_RUN_SEED,
 });
 
-const handleLivesLost = (state: UiState, amount: number): UiState => {
+const formatLivesLabel = (amount: number): string => (amount === 1 ? '1 LIFE' : `${amount} LIVES`);
+
+const formatBreachSummary = (breaches: EnemyBreach[]): string => {
+  const counts = new Map<EnemyTypeName, number>();
+  for (const breach of breaches) {
+    counts.set(breach.enemyType, (counts.get(breach.enemyType) ?? 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .map(([enemyType, count]) => (count > 1 ? `${count}x ${enemyType}` : enemyType))
+    .join(', ');
+};
+
+const buildBreachAlert = (
+  prevAlert: BreachAlert | null,
+  amount: number,
+  breaches?: EnemyBreach[],
+): BreachAlert | null => {
+  if (amount <= 0) return prevAlert;
+  const id = (prevAlert?.id ?? 0) + 1;
+  const livesText = formatLivesLabel(amount);
+
+  if (!breaches || breaches.length === 0) {
+    return {
+      id,
+      livesLost: amount,
+      enemyTypes: [],
+      label: `BREACH -${livesText}`,
+    };
+  }
+
+  const enemyTypes: EnemyTypeName[] = [];
+  for (const breach of breaches) {
+    if (!enemyTypes.includes(breach.enemyType)) {
+      enemyTypes.push(breach.enemyType);
+    }
+  }
+
+  if (enemyTypes.includes(EnemyTypeName.Titan)) {
+    return {
+      id,
+      livesLost: amount,
+      enemyTypes,
+      label: `BOSS BREACH -${livesText}`,
+      sublabel: breaches.length === 1 ? 'Titan breached the core' : formatBreachSummary(breaches),
+    };
+  }
+
+  if (breaches.length === 1) {
+    return {
+      id,
+      livesLost: amount,
+      enemyTypes,
+      label: `${breaches[0].enemyType.toUpperCase()} BREACH -${livesText}`,
+    };
+  }
+
+  return {
+    id,
+    livesLost: amount,
+    enemyTypes,
+    label: `BREACH -${livesText}`,
+    sublabel: formatBreachSummary(breaches),
+  };
+};
+
+const handleLivesLost = (state: UiState, amount: number, breaches?: EnemyBreach[]): UiState => {
+  if (amount <= 0) return state;
   const lives = Math.max(0, state.lives - amount);
+  const breachAlert = buildBreachAlert(state.breachAlert, amount, breaches);
   if (lives > 0 || state.gameStatus !== 'playing') {
     return {
       ...state,
       lives,
+      breachAlert,
       gameStatus: lives <= 0 ? 'gameover' : state.gameStatus,
     };
   }
@@ -135,6 +206,7 @@ const handleLivesLost = (state: UiState, amount: number): UiState => {
   return {
     ...state,
     lives,
+    breachAlert,
     gameStatus: 'gameover',
     lastRunShardsAwarded: shardsEarned,
     metaProgression: recordMetaRunReward(state.metaProgression, shardsEarned, highestWave),
@@ -176,7 +248,7 @@ const reduceEngineEvent = (state: UiState, event: EngineEvent): UiState => {
     case 'MoneyAwarded':
       return { ...state, money: state.money + event.amount };
     case 'LivesLost':
-      return handleLivesLost(state, event.amount);
+      return handleLivesLost(state, event.amount, event.breaches);
     case 'DamageDealt':
       return { ...state, totalDamageDealt: state.totalDamageDealt + event.amount };
     case 'WaveStarted':
@@ -218,6 +290,8 @@ const resetRunFields = (state: UiState, runSeed: string) => ({
   lastRunShardsAwarded: 0,
   selectedEntityId: null,
   selectedTower: null,
+  announcement: null,
+  breachAlert: null,
   runSeed,
 });
 
@@ -295,6 +369,8 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
       return action.events.reduce(reduceEngineEvent, state);
     case 'setAnnouncement':
       return { ...state, announcement: action.announcement };
+    case 'clearBreachAlert':
+      return state.breachAlert === null ? state : { ...state, breachAlert: null };
     case 'setGameMode':
       return { ...state, gameMode: action.mode };
     case 'startRogueliteRun':
@@ -323,6 +399,7 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
         selectedEntityId: null,
         selectedTower: null,
         announcement: null,
+        breachAlert: null,
         roguePhaseCompleted: false,
         customMapSeed: action.seed,
         customMapLayout: action.layout,

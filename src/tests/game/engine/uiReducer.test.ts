@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { uiReducer, createInitialUiState } from '../../../game/engine/uiReducer';
-import { TowerType, UpgradeType } from '../../../types';
+import { EnemyTypeName, TowerType, UpgradeType } from '../../../types';
 
 describe('engine uiReducer', () => {
   it('startGame initializes session values', () => {
@@ -163,6 +163,66 @@ describe('engine uiReducer', () => {
     expect(next.wave).toBe(2);
     expect(next.lives).toBe(0);
     expect(next.gameStatus).toBe('gameover');
+    expect(next.breachAlert).toMatchObject({
+      livesLost: 10,
+      label: 'BREACH -10 LIVES',
+    });
+  });
+});
+
+describe('engine uiReducer breach alerts', () => {
+  it('records typed breach alerts on LivesLost and clears them via clearBreachAlert or reset', () => {
+    const playing = uiReducer(createInitialUiState(), { type: 'startGame' });
+
+    const afterBoss = uiReducer(playing, {
+      type: 'applyEngineEvents',
+      events: [
+        {
+          type: 'LivesLost',
+          amount: 5,
+          source: 'enemy-leak',
+          breaches: [{ enemyId: 'e1', enemyType: EnemyTypeName.Titan, leakCost: 5 }],
+        },
+      ],
+    });
+    expect(afterBoss.lives).toBe(15);
+    expect(afterBoss.breachAlert).toEqual({
+      id: 1,
+      livesLost: 5,
+      enemyTypes: [EnemyTypeName.Titan],
+      label: 'BOSS BREACH -5 LIVES',
+      sublabel: 'Titan breached the core',
+    });
+
+    const afterMulti = uiReducer(afterBoss, {
+      type: 'applyEngineEvents',
+      events: [
+        {
+          type: 'LivesLost',
+          amount: 3,
+          source: 'enemy-leak',
+          breaches: [
+            { enemyId: 'e2', enemyType: EnemyTypeName.Heavy, leakCost: 2 },
+            { enemyId: 'e3', enemyType: EnemyTypeName.Drone, leakCost: 1 },
+          ],
+        },
+      ],
+    });
+    expect(afterMulti.lives).toBe(12);
+    expect(afterMulti.breachAlert).toEqual({
+      id: 2,
+      livesLost: 3,
+      enemyTypes: [EnemyTypeName.Heavy, EnemyTypeName.Drone],
+      label: 'BREACH -3 LIVES',
+      sublabel: 'Heavy, Drone',
+    });
+
+    const cleared = uiReducer(afterMulti, { type: 'clearBreachAlert' });
+    expect(cleared.breachAlert).toBeNull();
+    expect(uiReducer(cleared, { type: 'clearBreachAlert' })).toBe(cleared);
+
+    const reset = uiReducer(afterMulti, { type: 'resetGame' });
+    expect(reset.breachAlert).toBeNull();
   });
 });
 

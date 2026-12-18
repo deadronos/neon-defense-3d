@@ -41,6 +41,8 @@ export const buildRuntimeFromCheckpoint = (
     ),
     selectedEntityId: null,
     selectedTower: null,
+    announcement: null,
+    breachAlert: null,
     // Increment session nonce to force a full scene remount
     sessionNonce: (previousUi.sessionNonce || 0) + 1,
   };

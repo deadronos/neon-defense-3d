@@ -74,6 +74,16 @@ export interface GameState {
     subtext?: string;
     id: number;
   } | null;
+  /** Latest base breach alert payload (null when hidden). */
+  breachAlert?: BreachAlert | null;
+}
+
+export interface BreachAlert {
+  id: number;
+  livesLost: number;
+  enemyTypes: EnemyTypeName[];
+  label: string;
+  sublabel?: string;
 }
 
 export const UpgradeType = {
@@ -119,6 +129,14 @@ export interface EnemyConfig {
   scale?: number;
   /** Optional list of special abilities (e.g., 'dash'). */
   abilities?: string[] | undefined;
+  /** Lives lost if this enemy reaches the base. */
+  leakCost?: number;
+  /** Fractional HP damage mitigation (0..1) applied after shields break. */
+  armor?: number;
+  /** Out-of-combat delay in seconds before shield regeneration starts. */
+  shieldRegenDelaySec?: number;
+  /** Shield points regenerated per second once regen delay has elapsed. */
+  shieldRegenRatePerSec?: number;
 }
 
 /**

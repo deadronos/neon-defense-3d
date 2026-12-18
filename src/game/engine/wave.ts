@@ -100,6 +100,11 @@ const spawnEnemy = (
     abilityCooldown: abilityCooldown !== undefined ? abilityCooldown / 1000 : undefined,
     abilityActiveTimer: 0,
     frozen: 0,
+    leakCost: typeConfig.leakCost,
+    armor: typeConfig.armor,
+    shieldRegenDelaySec: typeConfig.shieldRegenDelaySec,
+    shieldRegenRatePerSec: typeConfig.shieldRegenRatePerSec,
+    timeSinceLastHit: 0,
   };
 
   return { enemy, idCounters: afterId.idCounters };

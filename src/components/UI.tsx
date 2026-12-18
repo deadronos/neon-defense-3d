@@ -8,6 +8,7 @@ import { TowerType } from '../types';
 
 import { ResearchLabModal } from './ResearchLabModal';
 import { TechTreeModal } from './TechTreeModal';
+import { BreachBanner } from './ui/BreachBanner';
 import { BuildMenu } from './ui/BuildMenu';
 import { GameOverScreen } from './ui/GameOverScreen';
 import { IdleScreen } from './ui/IdleScreen';
@@ -298,6 +299,8 @@ export const UI = () => {
           gameSpeed={gameSpeed}
           onSetGameSpeed={setGameSpeed}
         />
+
+        <BreachBanner />
 
         <KillStreakAnnouncer />
 

@@ -31,6 +31,11 @@ export interface EngineEnemy {
   abilityCooldown?: number;
   abilityActiveTimer?: number;
   frozen?: number;
+  leakCost?: number;
+  armor?: number;
+  shieldRegenDelaySec?: number;
+  shieldRegenRatePerSec?: number;
+  timeSinceLastHit?: number;
 }
 
 export interface EngineTower {
@@ -129,6 +134,15 @@ export interface EngineTickContext {
 export interface EngineTickResult {
   patch: EnginePatch;
   events: EngineEvents;
+}
+
+export interface EngineImpactAccumulator {
+  shield: number;
+  hp: number;
+  armor: number;
+  shieldDamage: number;
+  hpDamage: number;
+  totalDamage: number;
 }
 
 export type EngineAction =

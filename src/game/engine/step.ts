@@ -9,6 +9,7 @@ import { applyEnginePatch, mergePatch } from './state';
 import { stepTowers } from './tower';
 import type {
   EngineEvents,
+  EngineImpactAccumulator,
   EnginePatch,
   EngineState,
   EngineTickContext,
@@ -25,6 +26,8 @@ export interface EngineCache {
   // Reusable structures for projectiles
   projectileHits: Map<string, number>;
   projectileFreeze: Map<string, number>;
+  projectileImpactAccumulators?: Map<string, EngineImpactAccumulator>;
+  projectileImpactPool?: EngineImpactAccumulator[];
   activeProjectiles: EngineProjectile[];
   enemiesById: Map<string, EngineEnemy>;
   enemyPositions: Map<string, EngineMutableVector3>;
