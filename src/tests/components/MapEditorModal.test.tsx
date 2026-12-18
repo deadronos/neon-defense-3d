@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MapEditorModal } from '../../components/ui/MapEditorModal';
 import { exportCustomMapJson } from '../../game/maps/customMap';
 import { INITIAL_MAP_LAYOUT, MAP_HEIGHT, MAP_WIDTH } from '../../game/maps/mapLayouts';
+import { encodeMapShareCode } from '../../game/maps/shareCode';
 import { TileType } from '../../types';
 
 describe('MapEditorModal', () => {
@@ -95,5 +96,71 @@ describe('MapEditorModal', () => {
 
     expect(screen.getByText(/imported "imported arena"/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/map name/i)).toHaveValue('Imported Arena');
+  });
+
+  it('supports dimension presets, theme picker, symmetry, fill, undo/redo, and validation warnings', async () => {
+    const user = userEvent.setup();
+    render(<MapEditorModal onClose={vi.fn()} onPlayMap={vi.fn()} />);
+
+    // Resize to 10x6
+    await user.click(screen.getByRole('button', { name: '10×6' }));
+    expect(screen.getAllByTestId(/^editor-tile-/)).toHaveLength(60);
+
+    // Theme picker updates value
+    const themeSelect = screen.getByLabelText(/map theme/i);
+    await user.selectOptions(themeSelect, 'ion-reef');
+    expect(themeSelect).toHaveValue('ion-reef');
+
+    // Clear, select Spawn + Quad symmetry, paint corner -> mirrors to all 4 corners
+    await user.click(screen.getByRole('button', { name: /^clear$/i }));
+    await user.click(screen.getByRole('button', { name: /^quad$/i }));
+    await user.click(screen.getByRole('button', { name: /^spawn$/i }));
+    await user.click(screen.getByTestId('editor-tile-0-0'));
+    expect(screen.getByTestId('editor-tile-9-5')).toHaveTextContent('S');
+
+    // Undo reverts the quad paint
+    await user.click(screen.getByRole('button', { name: /^undo$/i }));
+    expect(screen.getByTestId('editor-tile-9-5')).toHaveTextContent('');
+
+    // Redo reapplies it
+    await user.click(screen.getByRole('button', { name: /^redo$/i }));
+    expect(screen.getByTestId('editor-tile-9-5')).toHaveTextContent('S');
+
+    // Paint short valid path -> shows non-blocking warning
+    await user.click(screen.getByRole('button', { name: /^clear$/i }));
+    await user.click(screen.getByRole('button', { name: /^none$/i }));
+    await user.click(screen.getByRole('button', { name: /^spawn$/i }));
+    await user.click(screen.getByTestId('editor-tile-0-0'));
+    await user.click(screen.getByRole('button', { name: /^path$/i }));
+    await user.click(screen.getByTestId('editor-tile-1-0'));
+    await user.click(screen.getByRole('button', { name: /^base$/i }));
+    await user.click(screen.getByTestId('editor-tile-2-0'));
+    expect(screen.getByLabelText(/map warnings/i)).toHaveTextContent(/short path/i);
+  });
+
+  it('exports and imports share codes and reports malformed codes', async () => {
+    const user = userEvent.setup();
+    render(<MapEditorModal onClose={vi.fn()} onPlayMap={vi.fn()} />);
+
+    const codeInput = screen.getByLabelText(/map share code/i);
+    await user.type(codeInput, 'INVALID_CODE');
+    await user.click(screen.getByRole('button', { name: /import code/i }));
+    expect(screen.getByText(/must start with/i)).toBeInTheDocument();
+
+    const validCode = encodeMapShareCode({
+      name: 'Shared Sector',
+      width: MAP_WIDTH,
+      height: MAP_HEIGHT,
+      layout: INITIAL_MAP_LAYOUT,
+      themeId: 'crimson-grid',
+    });
+    await user.clear(codeInput);
+    await user.click(codeInput);
+    await user.paste(validCode);
+    await user.click(screen.getByRole('button', { name: /import code/i }));
+
+    expect(screen.getByText(/imported share code "shared sector"/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/map name/i)).toHaveValue('Shared Sector');
+    expect(screen.getByLabelText(/map theme/i)).toHaveValue('crimson-grid');
   });
 });

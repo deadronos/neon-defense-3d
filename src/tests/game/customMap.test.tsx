@@ -26,7 +26,7 @@ import {
 } from '../../game/maps/customMap';
 import { INITIAL_MAP_LAYOUT, MAP_HEIGHT, MAP_LAYOUTS, MAP_WIDTH } from '../../game/maps/mapLayouts';
 import { migrateSave, serializeCheckpoint, validateSave } from '../../game/persistence';
-import { TileType } from '../../types';
+import { TileModifierType, TileType } from '../../types';
 
 const createSimpleValidLayout = (): number[][] => {
   const layout = createEmptyMapLayout();
@@ -134,13 +134,64 @@ describe('customMap validation, persistence, and launch', () => {
   describe('JSON export and import', () => {
     it('round-trips a valid custom map via JSON', () => {
       const layout = createSimpleValidLayout();
-      const json = exportCustomMapJson('Neon Corridor', layout);
+      const json = exportCustomMapJson('Neon Corridor', layout, {
+        themeId: 'ion-reef',
+        modifiers: [{ x: 1, z: 0, type: TileModifierType.Hazard }],
+      });
       const parsed = parseCustomMapJson(json);
       expect(parsed.ok).toBe(true);
       if (parsed.ok) {
         expect(parsed.map.name).toBe('Neon Corridor');
+        expect(parsed.map.width).toBe(MAP_WIDTH);
+        expect(parsed.map.height).toBe(MAP_HEIGHT);
+        expect(parsed.map.themeId).toBe('ion-reef');
+        expect(parsed.map.modifiers).toEqual([{ x: 1, z: 0, type: TileModifierType.Hazard }]);
         expect(parsed.map.layout).toEqual(layout);
       }
+    });
+
+    it('migrates schema v1 JSON payloads to schema v2 cleanly', () => {
+      const layout = createSimpleValidLayout();
+      const legacyJson = JSON.stringify({
+        schemaVersion: 1,
+        name: 'Legacy Map',
+        width: MAP_WIDTH,
+        height: MAP_HEIGHT,
+        layout,
+      });
+      const parsed = parseCustomMapJson(legacyJson);
+      expect(parsed.ok).toBe(true);
+      if (parsed.ok) {
+        expect(parsed.map.name).toBe('Legacy Map');
+        expect(parsed.map.migratedFromVersion).toBe(1);
+        expect(parsed.map.width).toBe(MAP_WIDTH);
+        expect(parsed.map.height).toBe(MAP_HEIGHT);
+        expect(parsed.map.layout).toEqual(layout);
+      }
+    });
+
+    it('emits non-blocking warnings for short paths, 2x2 clumps, and low buildable ratio', () => {
+      const shortLayout = createSimpleValidLayout();
+      const shortRes = validateMapLayout(shortLayout);
+      expect(shortRes.ok).toBe(true);
+      expect(shortRes.warnings.some((w) => /short path/i.test(w))).toBe(true);
+
+      const clumpLayout = createSimpleValidLayout();
+      clumpLayout[2][2] = TileType.Path;
+      clumpLayout[2][3] = TileType.Path;
+      clumpLayout[3][2] = TileType.Path;
+      clumpLayout[3][3] = TileType.Path;
+      const clumpRes = validateMapLayout(clumpLayout);
+      expect(clumpRes.warnings.some((w) => /2×2 path clump/i.test(w))).toBe(true);
+
+      const lowBuild = Array.from({ length: MAP_HEIGHT }, () =>
+        Array<number>(MAP_WIDTH).fill(TileType.Path),
+      );
+      lowBuild[0][0] = TileType.Spawn;
+      lowBuild[0][MAP_WIDTH - 1] = TileType.Base;
+      const lowRes = validateMapLayout(lowBuild);
+      expect(lowRes.ok).toBe(true);
+      expect(lowRes.warnings.some((w) => /low buildable/i.test(w))).toBe(true);
     });
 
     it('rejects malformed JSON and invalid schema fields', () => {

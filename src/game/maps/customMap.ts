@@ -1,18 +1,25 @@
 import { TileType } from '../../types';
+import type { TileModifier } from '../../types';
 import { isRecord } from '../persistence/utils';
 
+import type { TileModifierEntry } from './mapDefinition';
 import { MAP_HEIGHT, MAP_WIDTH } from './mapLayouts';
+import { isTileModifierType, validateTileModifiers } from './modifiers';
 import { buildWalkableRoutes, findDisconnectedSpawns } from './pathfinding';
 
-export const CUSTOM_MAP_SCHEMA_VERSION = 1;
+export const CUSTOM_MAP_SCHEMA_VERSION = 2;
+export const LEGACY_CUSTOM_MAP_SCHEMA_VERSION = 1;
 export const CUSTOM_MAPS_STORAGE_KEY = 'neon_defense_custom_maps_v1';
 export const MAX_CUSTOM_MAP_NAME_LENGTH = 64;
+export const MAX_CUSTOM_MAP_THEME_ID_LENGTH = 64;
 export const MAX_CUSTOM_MAP_SPAWNS = 4;
 
 export const MIN_CUSTOM_MAP_WIDTH = 6;
 export const MIN_CUSTOM_MAP_HEIGHT = 4;
 export const MAX_CUSTOM_MAP_WIDTH = 24;
 export const MAX_CUSTOM_MAP_HEIGHT = 16;
+
+const LOW_BUILDABLE_RATIO_THRESHOLD = 0.35;
 
 export interface ValidateMapLayoutOptions {
   /** Require an exact column count. Defaults to MAP_WIDTH unless `allowDynamicDimensions` is true. */
@@ -21,32 +28,59 @@ export interface ValidateMapLayoutOptions {
   expectedHeight?: number;
   /** Allow rectangular maps within MIN_CUSTOM_MAP_*..MAX_CUSTOM_MAP_* bounds. */
   allowDynamicDimensions?: boolean;
+  /** Optional tile modifiers to validate against layout bounds and tile types. */
+  modifiers?: readonly TileModifierEntry[];
 }
 
 export interface CustomMapDefinition {
   id: string;
   name: string;
+  width: number;
+  height: number;
   layout: number[][];
+  themeId?: string;
+  modifiers?: TileModifier[];
+  schemaVersion: typeof CUSTOM_MAP_SCHEMA_VERSION;
   updatedAt: string;
 }
 
 export interface CustomMapExportPayload {
-  schemaVersion: 1;
+  schemaVersion: typeof CUSTOM_MAP_SCHEMA_VERSION;
   name: string;
   width: number;
   height: number;
   layout: number[][];
+  themeId?: string;
+  modifiers?: TileModifier[];
+}
+
+export interface CustomMapMetadata {
+  themeId?: string;
+  modifiers?: TileModifier[];
 }
 
 export interface MapValidationResult {
   ok: boolean;
   errors: string[];
+  warnings: string[];
   pathLength: number;
 }
 
 const VALID_TILE_VALUES = new Set<number>(Object.values(TileType));
 
-export const cloneMapLayout = (layout: number[][]): number[][] => layout.map((row) => [...row]);
+export const cloneMapLayout = (layout: readonly (readonly number[])[]): number[][] =>
+  layout.map((row) => [...row]);
+
+export const cloneTileModifiers = (
+  modifiers: readonly TileModifier[] | undefined,
+): TileModifier[] =>
+  modifiers
+    ? modifiers.map((mod) =>
+        mod.value !== undefined
+          ? { x: mod.x, z: mod.z, type: mod.type, value: mod.value }
+          : { x: mod.x, z: mod.z, type: mod.type },
+      )
+    : [];
 
 export const createEmptyMapLayout = (
   width: number = MAP_WIDTH,
@@ -88,24 +122,82 @@ const resolveTargetDimensions = (
   return { ok: true, width: derivedWidth, height: layout.length };
 };
 
+const computeLayoutWarnings = (
+  layout: readonly (readonly number[])[],
+  width: number,
+  height: number,
+  pathLength: number,
+  buildableCount: number,
+): string[] => {
+  const warnings: string[] = [];
+  const totalTiles = width * height;
+
+  if (pathLength > 0) {
+    const minRecommendedPath = Math.max(6, Math.floor((width + height) * 0.5));
+    if (pathLength < minRecommendedPath) {
+      warnings.push(
+        `Short path (${pathLength} tiles; ${minRecommendedPath}+ recommended for tactical defense).`,
+      );
+    }
+  }
+
+  let clumpCount = 0;
+  let firstClumpX = -1;
+  let firstClumpZ = -1;
+  for (let z = 0; z < height - 1; z += 1) {
+    for (let x = 0; x < width - 1; x += 1) {
+      if (
+        layout[z][x] === TileType.Path &&
+        layout[z][x + 1] === TileType.Path &&
+        layout[z + 1][x] === TileType.Path &&
+        layout[z + 1][x + 1] === TileType.Path
+      ) {
+        if (clumpCount === 0) {
+          firstClumpX = x;
+          firstClumpZ = z;
+        }
+        clumpCount += 1;
+      }
+    }
+  }
+  if (clumpCount > 0) {
+    warnings.push(
+      `Contains ${clumpCount} 2×2 path clump${clumpCount === 1 ? '' : 's'} (first at ${firstClumpX}, ${firstClumpZ}); narrower corridors improve lane clarity.`,
+    );
+  }
+
+  if (totalTiles > 0) {
+    const ratio = buildableCount / totalTiles;
+    if (ratio < LOW_BUILDABLE_RATIO_THRESHOLD) {
+      warnings.push(
+        `Low buildable tile ratio (${Math.round(ratio * 100)}%); leave more buildable tiles for towers.`,
+      );
+    }
+  }
+
+  return warnings;
+};
+
 export const validateMapLayout = (
   layout: unknown,
   options: ValidateMapLayoutOptions = {},
 ): MapValidationResult => {
   const errors: string[] = [];
+  const warnings: string[] = [];
 
   if (!Array.isArray(layout)) {
     const fallbackHeight = options.expectedHeight ?? MAP_HEIGHT;
     return {
       ok: false,
       errors: [`Map must have exactly ${fallbackHeight} rows (found ${typeof layout}).`],
+      warnings,
       pathLength: 0,
     };
   }
 
   const dims = resolveTargetDimensions(layout, options);
   if (!dims.ok) {
-    return { ok: false, errors: [dims.error], pathLength: 0 };
+    return { ok: false, errors: [dims.error], warnings, pathLength: 0 };
   }
 
   const targetWidth = dims.width;
@@ -114,6 +206,7 @@ export const validateMapLayout = (
   let hasDimensionOrTileError = false;
   let spawnCount = 0;
   let baseCount = 0;
+  let buildableCount = 0;
 
   for (let z = 0; z < targetHeight; z++) {
     const row: unknown = layout[z];
@@ -134,12 +227,13 @@ export const validateMapLayout = (
         continue;
       }
       if (cell === TileType.Spawn) spawnCount += 1;
-      if (cell === TileType.Base) baseCount += 1;
+      else if (cell === TileType.Base) baseCount += 1;
+      else if (cell === TileType.Grass) buildableCount += 1;
     }
   }
 
   if (hasDimensionOrTileError) {
-    return { ok: false, errors, pathLength: 0 };
+    return { ok: false, errors, warnings, pathLength: 0 };
   }
 
   if (spawnCount === 0) {
@@ -153,9 +247,9 @@ export const validateMapLayout = (
     errors.push(`Map must contain exactly 1 Base tile (found ${baseCount}).`);
   }
 
+  const typedLayout = layout as number[][];
   let pathLength = 0;
   if (spawnCount >= 1 && spawnCount <= MAX_CUSTOM_MAP_SPAWNS && baseCount === 1) {
-    const typedLayout = layout as number[][];
     const disconnectedSpawns = findDisconnectedSpawns(typedLayout);
     if (disconnectedSpawns.length > 0) {
       if (spawnCount === 1) {
@@ -174,20 +268,95 @@ export const validateMapLayout = (
     }
   }
 
+  if (options.modifiers && options.modifiers.length > 0) {
+    const modifierValidation = validateTileModifiers(options.modifiers, typedLayout);
+    if (!modifierValidation.ok) {
+      errors.push(...modifierValidation.errors);
+    }
+  }
+
+  warnings.push(
+    ...computeLayoutWarnings(typedLayout, targetWidth, targetHeight, pathLength, buildableCount),
+  );
+
   return {
     ok: errors.length === 0,
     errors,
+    warnings,
     pathLength,
   };
 };
 
-export const exportCustomMapJson = (name: string, layout: number[][]): string => {
+const parseOptionalThemeId = (value: unknown, errors: string[]): string | undefined => {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') {
+    errors.push('themeId must be a string.');
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    errors.push('themeId must be a non-empty string.');
+    return undefined;
+  }
+  if (trimmed.length > MAX_CUSTOM_MAP_THEME_ID_LENGTH) {
+    errors.push(`themeId must be ${MAX_CUSTOM_MAP_THEME_ID_LENGTH} characters or fewer.`);
+    return undefined;
+  }
+  return trimmed;
+};
+
+const parseOptionalModifiers = (value: unknown, errors: string[]): TileModifier[] | undefined => {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) {
+    errors.push('modifiers must be an array.');
+    return undefined;
+  }
+  const parsed: TileModifier[] = [];
+  for (let i = 0; i < value.length; i += 1) {
+    const item: unknown = value[i];
+    if (!isRecord(item)) {
+      errors.push(`Modifier #${i} must be an object.`);
+      continue;
+    }
+    if (typeof item.x !== 'number' || typeof item.z !== 'number') {
+      errors.push(`Modifier #${i} must have numeric x and z coordinates.`);
+      continue;
+    }
+    if (typeof item.type !== 'string' || !isTileModifierType(item.type)) {
+      errors.push(`Modifier #${i} has unknown type "${String(item.type)}".`);
+      continue;
+    }
+    if (
+      item.value !== undefined &&
+      (typeof item.value !== 'number' || !Number.isFinite(item.value) || item.value <= 0)
+    ) {
+      errors.push(`Modifier #${i} has invalid value (${String(item.value)}).`);
+      continue;
+    }
+    parsed.push(
+      item.value !== undefined
+        ? { x: item.x, z: item.z, type: item.type, value: item.value }
+        : { x: item.x, z: item.z, type: item.type },
+    );
+  }
+  return parsed;
+};
+
+export const exportCustomMapJson = (
+  name: string,
+  layout: number[][],
+  metadata: CustomMapMetadata = {},
+): string => {
   const payload: CustomMapExportPayload = {
     schemaVersion: CUSTOM_MAP_SCHEMA_VERSION,
     name: name.trim() || 'Custom Sector',
     width: layout[0]?.length ?? MAP_WIDTH,
     height: layout.length || MAP_HEIGHT,
     layout: cloneMapLayout(layout),
+    ...(metadata.themeId ? { themeId: metadata.themeId } : {}),
+    ...(metadata.modifiers && metadata.modifiers.length > 0
+      ? { modifiers: cloneTileModifiers(metadata.modifiers) }
+      : {}),
   };
   return JSON.stringify(payload, null, 2);
 };
@@ -195,7 +364,20 @@ export const exportCustomMapJson = (name: string, layout: number[][]): string =>
 export const parseCustomMapJson = (
   rawJson: string,
   options: ValidateMapLayoutOptions = {},
-): { ok: true; map: { name: string; layout: number[][] } } | { ok: false; errors: string[] } => {
+):
+  | {
+      ok: true;
+      map: {
+        name: string;
+        width: number;
+        height: number;
+        layout: number[][];
+        themeId?: string;
+        modifiers?: TileModifier[];
+        migratedFromVersion?: number;
+      };
+    }
+  | { ok: false; errors: string[] } => {
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawJson);
@@ -208,9 +390,15 @@ export const parseCustomMapJson = (
   }
 
   const errors: string[] = [];
+  const rawVersion = parsed.schemaVersion;
+  let migratedFromVersion: number | undefined;
 
-  if (parsed.schemaVersion !== CUSTOM_MAP_SCHEMA_VERSION) {
-    errors.push(`Unsupported or missing schemaVersion (expected ${CUSTOM_MAP_SCHEMA_VERSION}).`);
+  if (rawVersion === LEGACY_CUSTOM_MAP_SCHEMA_VERSION) {
+    migratedFromVersion = LEGACY_CUSTOM_MAP_SCHEMA_VERSION;
+  } else if (rawVersion !== CUSTOM_MAP_SCHEMA_VERSION) {
+    errors.push(
+      `Unsupported or missing schemaVersion (expected ${CUSTOM_MAP_SCHEMA_VERSION} or legacy ${LEGACY_CUSTOM_MAP_SCHEMA_VERSION}).`,
+    );
   }
 
   const rawName = parsed.name;
@@ -248,13 +436,21 @@ export const parseCustomMapJson = (
     }
   }
 
-  const layoutValidation = validateMapLayout(parsed.layout, options);
+  const themeId = parseOptionalThemeId(parsed.themeId, errors);
+  const modifiers = parseOptionalModifiers(parsed.modifiers, errors);
+
+  const layoutValidation = validateMapLayout(parsed.layout, {
+    ...options,
+    modifiers,
+  });
+  let actualWidth = MAP_WIDTH;
+  let actualHeight = MAP_HEIGHT;
   if (!layoutValidation.ok) {
     errors.push(...layoutValidation.errors);
-  } else if (Array.isArray(parsed.layout) && allowDynamic) {
-    const actualHeight = parsed.layout.length;
+  } else if (Array.isArray(parsed.layout)) {
+    actualHeight = parsed.layout.length;
     const firstRow: unknown = parsed.layout[0];
-    const actualWidth = Array.isArray(firstRow) ? firstRow.length : -1;
+    actualWidth = Array.isArray(firstRow) ? firstRow.length : -1;
     if (parsed.width !== actualWidth || parsed.height !== actualHeight) {
       errors.push(
         `Declared dimensions (${String(parsed.width)}x${String(parsed.height)}) do not match layout (${actualWidth}x${actualHeight}).`,
@@ -270,17 +466,57 @@ export const parseCustomMapJson = (
     ok: true,
     map: {
       name: trimmedName,
+      width: actualWidth,
+      height: actualHeight,
       layout: cloneMapLayout(parsed.layout as number[][]),
+      ...(themeId !== undefined ? { themeId } : {}),
+      ...(modifiers !== undefined && modifiers.length > 0 ? { modifiers } : {}),
+      ...(migratedFromVersion !== undefined ? { migratedFromVersion } : {}),
     },
   };
 };
 
-const isValidStoredCustomMap = (value: unknown): value is CustomMapDefinition => {
-  if (!isRecord(value)) return false;
-  if (typeof value.id !== 'string' || !value.id.trim()) return false;
-  if (typeof value.name !== 'string' || !value.name.trim()) return false;
-  if (typeof value.updatedAt !== 'string') return false;
-  return validateMapLayout(value.layout).ok;
+const migrateStoredCustomMap = (value: unknown): CustomMapDefinition | null => {
+  if (!isRecord(value)) return null;
+  if (typeof value.id !== 'string' || !value.id.trim()) return null;
+  if (typeof value.name !== 'string' || !value.name.trim()) return null;
+  if (typeof value.updatedAt !== 'string') return null;
+
+  const rawVersion = value.schemaVersion;
+  if (
+    rawVersion !== undefined &&
+    rawVersion !== LEGACY_CUSTOM_MAP_SCHEMA_VERSION &&
+    rawVersion !== CUSTOM_MAP_SCHEMA_VERSION
+  ) {
+    return null;
+  }
+
+  const metaErrors: string[] = [];
+  const themeId = parseOptionalThemeId(value.themeId, metaErrors);
+  const modifiers = parseOptionalModifiers(value.modifiers, metaErrors);
+  if (metaErrors.length > 0) return null;
+
+  const validation = validateMapLayout(value.layout, {
+    allowDynamicDimensions: true,
+    modifiers,
+  });
+  if (!validation.ok || !Array.isArray(value.layout)) return null;
+
+  const typedLayout = value.layout as number[][];
+  const height = typedLayout.length;
+  const width = typedLayout[0]?.length ?? MAP_WIDTH;
+
+  return {
+    id: value.id,
+    name: value.name.trim(),
+    width,
+    height,
+    layout: cloneMapLayout(typedLayout),
+    ...(themeId !== undefined ? { themeId } : {}),
+    ...(modifiers !== undefined && modifiers.length > 0 ? { modifiers } : {}),
+    schemaVersion: CUSTOM_MAP_SCHEMA_VERSION,
+    updatedAt: value.updatedAt,
+  };
 };
 
 export const loadSavedCustomMaps = (): CustomMapDefinition[] => {
@@ -289,9 +525,12 @@ export const loadSavedCustomMaps = (): CustomMapDefinition[] => {
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(isValidStoredCustomMap)
-      .map((entry) => ({ ...entry, layout: cloneMapLayout(entry.layout) }));
+    const results: CustomMapDefinition[] = [];
+    for (const entry of parsed) {
+      const migrated = migrateStoredCustomMap(entry);
+      if (migrated) results.push(migrated);
+    }
+    return results;
   } catch {
     return [];
   }
@@ -310,6 +549,8 @@ export const saveCustomMap = (entry: {
   id?: string;
   name: string;
   layout: number[][];
+  themeId?: string;
+  modifiers?: TileModifier[];
 }): {
   ok: boolean;
   maps: CustomMapDefinition[];
@@ -317,7 +558,10 @@ export const saveCustomMap = (entry: {
   errors?: string[];
 } => {
   const trimmedName = entry.name.trim();
-  const validation = validateMapLayout(entry.layout);
+  const validation = validateMapLayout(entry.layout, {
+    allowDynamicDimensions: true,
+    modifiers: entry.modifiers,
+  });
   const errors: string[] = [];
 
   if (!trimmedName) {
@@ -340,10 +584,19 @@ export const saveCustomMap = (entry: {
       ? entry.id
       : `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
+  const width = entry.layout[0]?.length ?? MAP_WIDTH;
+  const height = entry.layout.length;
   const saved: CustomMapDefinition = {
     id,
     name: trimmedName,
+    width,
+    height,
     layout: cloneMapLayout(entry.layout),
+    ...(entry.themeId ? { themeId: entry.themeId } : {}),
+    ...(entry.modifiers && entry.modifiers.length > 0
+      ? { modifiers: cloneTileModifiers(entry.modifiers) }
+      : {}),
+    schemaVersion: CUSTOM_MAP_SCHEMA_VERSION,
     updatedAt: now,
   };
 
