@@ -44,6 +44,9 @@ export const buildRuntimeFromCheckpoint = (
     selectedTower: null,
     announcement: null,
     breachAlert: null,
+    currentWaveKillIncome: 0,
+    lastWaveIncome: null,
+    waveIncomeBanner: null,
     // Increment session nonce to force a full scene remount
     sessionNonce: (previousUi.sessionNonce || 0) + 1,
   };

@@ -97,6 +97,8 @@ export interface EngineWaveState {
   nextWaveSeed?: string | number;
   nextWaveRoguePhase?: number;
   nextWavePreview?: WavePreview;
+  /** Number of enemy leaks recorded during the current wave. */
+  leaksThisWave?: number;
 }
 
 export interface EngineIdCounters {

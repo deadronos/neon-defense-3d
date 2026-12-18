@@ -106,6 +106,7 @@ export const useGameStep = ({
         {
           tileSize: TILE_SIZE,
           greedMultiplier,
+          currentMoney: ui.money,
           upgrades: ui.upgrades,
           metaUpgrades: ui.metaProgression.upgrades,
           roguePhase: ui.gameMode === 'ROGUELITE' ? ui.roguePhase : undefined,

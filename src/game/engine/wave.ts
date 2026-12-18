@@ -2,6 +2,7 @@ import { ENEMY_CONFIG_BY_TYPE, ENEMY_TYPES } from '../config/enemyConfigs';
 import type { EnemyArchetypeConfig } from '../config/enemyConfigs';
 import { isSectorCompleteWave } from '../progression';
 
+import { calculateWaveClearBonus } from './economy';
 import type { EngineEvent } from './events';
 import { allocateId, applyEnginePatch } from './state';
 import type {
@@ -26,6 +27,8 @@ export interface StepWaveOptions {
   prepTimeMs?: number;
   roguePhase?: number;
   runSeed?: string;
+  currentMoney?: number;
+  greedMultiplier?: number;
 }
 
 interface LegacyWaveConfig {
@@ -168,6 +171,7 @@ const startNextWave = (
     nextWaveSeed: followingSeed,
     nextWaveRoguePhase: roguePhase,
     nextWavePreview: followingPreview,
+    leaksThisWave: 0,
   };
 
   return { wave: nextWaveState, events: [{ type: 'WaveStarted', wave: nextWave }] };
@@ -328,6 +332,23 @@ export const stepWave = (
   const shouldCompleteWave =
     waveState.phase === 'active' && waveState.enemiesRemainingToSpawn === 0 && enemies.length === 0;
   if (shouldCompleteWave) {
+    if (waveState.wave >= 1) {
+      const bonus = calculateWaveClearBonus({
+        wave: waveState.wave,
+        roguePhase: options.roguePhase,
+        leaksThisWave: waveState.leaksThisWave ?? 0,
+        currentMoney: options.currentMoney,
+        greedMultiplier: options.greedMultiplier,
+      });
+      events.immediate.push({
+        type: 'WaveBonusAwarded',
+        wave: waveState.wave,
+        clearBonus: bonus.clearBonus,
+        noLeakBonus: bonus.noLeakBonus,
+        interestBonus: bonus.interestBonus,
+        totalBonus: bonus.totalBonus,
+      });
+    }
     events.immediate.push({ type: 'WaveCompleted', wave: waveState.wave });
     waveState = {
       ...waveState,

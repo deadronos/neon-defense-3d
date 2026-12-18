@@ -153,5 +153,52 @@ describe('engine wave completion', () => {
     expect(result.patch.wave?.phase).toBe('preparing');
     expect(result.patch.wave?.timerMs).toBe(4900);
     expect(result.patch.wave?.nextWavePreview?.wave).toBe(2);
+    expect(result.events.immediate).toEqual([
+      {
+        type: 'WaveBonusAwarded',
+        wave: 1,
+        clearBonus: 20,
+        noLeakBonus: 13,
+        interestBonus: 0,
+        totalBonus: 33,
+      },
+      { type: 'WaveCompleted', wave: 1 },
+    ]);
+  });
+
+  it('omits no-leak bonus when leaksThisWave > 0 and resets leaks on next wave start', () => {
+    const leakedActiveState = applyEnginePatch(createInitialEngineState(), {
+      wave: {
+        wave: 2,
+        phase: 'active',
+        enemiesRemainingToSpawn: 0,
+        enemiesAlive: 0,
+        timerMs: 0,
+        spawnIntervalMs: 1000,
+        leaksThisWave: 2,
+      },
+    });
+
+    const completed = stepWave(leakedActiveState, path, makeContext(100), {
+      roguePhase: 2,
+      currentMoney: 200,
+    });
+
+    expect(completed.events.immediate).toEqual([
+      {
+        type: 'WaveBonusAwarded',
+        wave: 2,
+        clearBonus: 31,
+        noLeakBonus: 0,
+        interestBonus: 10,
+        totalBonus: 41,
+      },
+      { type: 'WaveCompleted', wave: 2 },
+    ]);
+
+    const afterPrep = applyEnginePatch(leakedActiveState, completed.patch);
+    const nextStarted = stepWave(afterPrep, path, makeContext(4900));
+    expect(nextStarted.events.immediate).toEqual([{ type: 'WaveStarted', wave: 3 }]);
+    expect(nextStarted.patch.wave?.leaksThisWave).toBe(0);
   });
 });

@@ -20,6 +20,7 @@ import { SettingsModal } from './ui/SettingsModal';
 import { TopBar } from './ui/TopBar';
 import { UpgradeInspector } from './ui/UpgradeInspector';
 import { useGameShortcut } from './ui/useGameShortcut';
+import { WaveIncomeBanner } from './ui/WaveIncomeBanner';
 import { VictoryPopup } from './VictoryPopup';
 
 interface MenuOverlayProps {
@@ -292,6 +293,7 @@ export const UI = () => {
           lives={gameState.lives}
           maxLives={maxLives}
           money={gameState.money}
+          lastWaveIncome={gameState.lastWaveIncome}
           wave={gameState.wave}
           waveState={waveState}
           nextWavePreview={nextWavePreview}
@@ -311,6 +313,8 @@ export const UI = () => {
         />
 
         <BreachBanner />
+
+        <WaveIncomeBanner />
 
         <KillStreakAnnouncer />
 

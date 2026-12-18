@@ -236,3 +236,115 @@ it('enforces the research cap in the reducer', () => {
     uiReducer(initial, { type: 'purchaseUpgrade', upgrade: UpgradeType.GLOBAL_DAMAGE, cost: 0 }),
   ).toBe(initial);
 });
+
+describe('engine uiReducer wave income tracking', () => {
+  it('tracks EnemyKilled and WaveBonusAwarded into money, totalCurrencyEarned, and lastWaveIncome', () => {
+    const playing = uiReducer(createInitialUiState(), { type: 'startGame' });
+
+    const afterWave1 = uiReducer(playing, {
+      type: 'applyEngineEvents',
+      events: [
+        { type: 'WaveStarted', wave: 1 },
+        { type: 'EnemyKilled', enemyId: 'e1', reward: 12 },
+        { type: 'EnemyKilled', enemyId: 'e2', reward: 18 },
+        {
+          type: 'WaveBonusAwarded',
+          wave: 1,
+          clearBonus: 20,
+          noLeakBonus: 13,
+          interestBonus: 9,
+          totalBonus: 42,
+        },
+        { type: 'WaveCompleted', wave: 1 },
+      ],
+    });
+
+    expect(afterWave1.money).toBe(150 + 30 + 42);
+    expect(afterWave1.totalCurrencyEarned).toBe(30 + 42);
+    expect(afterWave1.currentWaveKillIncome).toBe(0);
+    expect(afterWave1.lastWaveIncome).toEqual({
+      wave: 1,
+      killIncome: 30,
+      clearBonus: 20,
+      noLeakBonus: 13,
+      interestBonus: 9,
+      totalIncome: 72,
+    });
+    expect(afterWave1.waveIncomeBanner).toEqual({
+      id: 1,
+      wave: 1,
+      killIncome: 30,
+      clearBonus: 20,
+      noLeakBonus: 13,
+      interestBonus: 9,
+      totalIncome: 72,
+    });
+
+    const dismissed = uiReducer(afterWave1, { type: 'clearWaveIncomeBanner' });
+    expect(dismissed.waveIncomeBanner).toBeNull();
+    expect(dismissed.lastWaveIncome).toEqual(afterWave1.lastWaveIncome);
+    expect(uiReducer(dismissed, { type: 'clearWaveIncomeBanner' })).toBe(dismissed);
+  });
+
+  it('supports bonus payloads directly on WaveCompleted and resets income state on new run', () => {
+    const playing = uiReducer(createInitialUiState(), { type: 'startGame' });
+
+    const afterWave2 = uiReducer(playing, {
+      type: 'applyEngineEvents',
+      events: [
+        { type: 'WaveStarted', wave: 2 },
+        { type: 'EnemyKilled', enemyId: 'e1', reward: 25 },
+        {
+          type: 'WaveCompleted',
+          wave: 2,
+          clearBonus: 25,
+          noLeakBonus: 0,
+          interestBonus: 5,
+          totalBonus: 30,
+        },
+      ],
+    });
+
+    expect(afterWave2.money).toBe(150 + 25 + 30);
+    expect(afterWave2.lastWaveIncome).toEqual({
+      wave: 2,
+      killIncome: 25,
+      clearBonus: 25,
+      noLeakBonus: 0,
+      interestBonus: 5,
+      totalIncome: 55,
+    });
+
+    const reset = uiReducer(afterWave2, { type: 'resetGame' });
+    expect(reset.currentWaveKillIncome).toBe(0);
+    expect(reset.lastWaveIncome).toBeNull();
+    expect(reset.waveIncomeBanner).toBeNull();
+  });
+
+  it('includes WaveBonusAwarded currency when computing wave 10 victory research points', () => {
+    const playing = {
+      ...uiReducer(createInitialUiState(), { type: 'startGame' }),
+      totalDamageDealt: 0,
+      totalCurrencyEarned: 2420,
+    };
+
+    const victory = uiReducer(playing, {
+      type: 'applyEngineEvents',
+      events: [
+        {
+          type: 'WaveBonusAwarded',
+          wave: 10,
+          clearBonus: 65,
+          noLeakBonus: 40,
+          interestBonus: 10,
+          totalBonus: 115,
+        },
+        { type: 'WaveCompleted', wave: 10 },
+      ],
+    });
+
+    expect(victory.gameStatus).toBe('victory');
+    expect(victory.totalCurrencyEarned).toBe(2535);
+    expect(victory.researchPoints).toBe(4);
+  });
+});

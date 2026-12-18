@@ -1,9 +1,10 @@
 import React from 'react';
 
 import { useAudio } from '../../game/audio/useAudio';
+import { formatWaveIncomeDetails } from '../../game/engine/economy';
 import { MAX_LIVES } from '../../game/engine/uiReducer';
 import type { WavePreview } from '../../game/engine/waveDirector';
-import type { WaveState } from '../../types';
+import type { WaveIncomeBreakdown, WaveState } from '../../types';
 
 import { WavePreviewBadge } from './WavePreviewBadge';
 
@@ -14,6 +15,7 @@ interface TopBarProps {
   lives: number;
   maxLives?: number;
   money: number;
+  lastWaveIncome?: WaveIncomeBreakdown | null;
   wave: number;
   waveState: WaveState | null;
   nextWavePreview?: WavePreview;
@@ -99,6 +101,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   lives,
   maxLives = MAX_LIVES,
   money,
+  lastWaveIncome,
   wave,
   waveState,
   nextWavePreview,
@@ -132,9 +135,20 @@ export const TopBar: React.FC<TopBarProps> = ({
               <span className="text-[9px] sm:text-[10px] text-yellow-500 uppercase tracking-wider">
                 Resources
               </span>
-              <span className="text-xl sm:text-2xl font-bold font-mono text-yellow-300">
-                ${Math.floor(money)}
-              </span>
+              <div className="flex items-baseline gap-2">
+                <span className="text-xl sm:text-2xl font-bold font-mono text-yellow-300">
+                  ${Math.floor(money)}
+                </span>
+                {lastWaveIncome && (
+                  <span
+                    data-testid="last-wave-income-badge"
+                    title={`Wave ${lastWaveIncome.wave} Cleared: +$${lastWaveIncome.totalIncome} (${formatWaveIncomeDetails(lastWaveIncome)})`}
+                    className="hidden sm:inline text-[10px] font-mono text-emerald-300/90"
+                  >
+                    W{lastWaveIncome.wave} +${lastWaveIncome.totalIncome}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 

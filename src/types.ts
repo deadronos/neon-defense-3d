@@ -79,6 +79,25 @@ export interface GameState {
   } | null;
   /** Latest base breach alert payload (null when hidden). */
   breachAlert?: BreachAlert | null;
+  /** Kill bounty income accumulated during the currently active wave. */
+  currentWaveKillIncome?: number;
+  /** Income breakdown for the most recently completed wave. */
+  lastWaveIncome?: WaveIncomeBreakdown | null;
+  /** Latest wave-clear income summary banner payload (null when hidden). */
+  waveIncomeBanner?: WaveIncomeBanner | null;
+}
+
+export interface WaveIncomeBreakdown {
+  wave: number;
+  killIncome: number;
+  clearBonus: number;
+  noLeakBonus: number;
+  interestBonus: number;
+  totalIncome: number;
+}
+
+export interface WaveIncomeBanner extends WaveIncomeBreakdown {
+  id: number;
 }
 
 export interface BreachAlert {

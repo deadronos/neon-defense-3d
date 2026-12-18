@@ -180,6 +180,36 @@ describe('TopBar', () => {
     await user.click(speed4x);
     expect(onSetGameSpeed).toHaveBeenCalledWith(4);
   });
+
+  it('displays last-wave income badge with breakdown tooltip when lastWaveIncome is provided', () => {
+    render(
+      <TopBar
+        lives={20}
+        money={250}
+        lastWaveIncome={{
+          wave: 3,
+          killIncome: 50,
+          clearBonus: 30,
+          noLeakBonus: 19,
+          interestBonus: 6,
+          totalIncome: 105,
+        }}
+        wave={4}
+        waveState={null}
+        onOpenSettings={() => {}}
+        onSkipWave={() => {}}
+        gameSpeed={1}
+        onSetGameSpeed={() => {}}
+      />,
+    );
+
+    const badge = screen.getByTestId('last-wave-income-badge');
+    expect(badge).toHaveTextContent('W3 +$105');
+    expect(badge).toHaveAttribute(
+      'title',
+      'Wave 3 Cleared: +$105 (Kills +$50 · Clear +$30 · Perfect +$19 · Interest +$6)',
+    );
+  });
 });
 
 describe('TopBar wave preview', () => {
