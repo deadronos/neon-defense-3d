@@ -1,5 +1,6 @@
 import type {
   ActiveSynergy,
+  EffectKind,
   EnemyTypeName,
   TargetingMode,
   TowerType,
@@ -58,7 +59,7 @@ export interface EngineProjectile {
 
 export interface EngineEffectIntent {
   id: string;
-  type: string;
+  type: EffectKind;
   position: EngineVector3;
   color?: string;
   scale?: number;

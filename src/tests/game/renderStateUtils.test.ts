@@ -54,7 +54,7 @@ describe('renderStateUtils.syncRenderState', () => {
       effects: [
         {
           id: 'fx1',
-          type: 'explosion',
+          type: 'death',
           position: [1, 0, 1],
           color: '#fff',
           scale: 1,
@@ -91,6 +91,7 @@ describe('renderStateUtils.syncRenderState', () => {
 
     // Effects
     expect(renderState.effects.length).toBe(1);
+    expect(renderState.effects[0].type).toBe('death');
   });
 
   it('removes previous positions when entities are no longer present', () => {

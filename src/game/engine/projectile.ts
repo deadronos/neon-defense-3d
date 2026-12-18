@@ -1,6 +1,8 @@
+import { EffectKind } from '../../types';
+
 import { getOrCreateProjectileCaches, resetEnemyPositionsCache } from './cacheUtils';
 import type { EngineEvent } from './events';
-import { createExplosionEffect } from './projectile/effects';
+import { createEffectIntent } from './projectile/effects';
 import { addHit, applyFreeze } from './projectile/hitResolution';
 import { ensureEnemyPosition, findTargetsInSplash } from './projectile/impactSearch';
 import type { ImpactContext } from './projectile/impactSearch';
@@ -24,8 +26,15 @@ export interface StepProjectilesOptions {
 }
 
 const DEFAULT_TILE_SIZE = 2;
-const EFFECT_DURATION_SECONDS = 0.8;
 const DEFAULT_EFFECT_SCALE = 0.4;
+const HP_HIT_EFFECT_COLOR = '#ffb347';
+const SHIELD_HIT_EFFECT_COLOR = '#22d3ee';
+const FREEZE_EFFECT_COLOR = '#a5f3fc';
+const HP_HIT_EFFECT_DURATION = 0.35;
+const SHIELD_HIT_EFFECT_DURATION = 0.45;
+const FREEZE_EFFECT_DURATION = 0.55;
+const SPLASH_EFFECT_DURATION = 0.5;
+const DEATH_EFFECT_DURATION = 0.8;
 
 interface EnemyImpactResult {
   survivors: EngineEnemy[];
@@ -33,6 +42,98 @@ interface EnemyImpactResult {
   killedEvents: EngineEvent[];
   nextEffectCounter: number;
 }
+
+const pushEffect = (
+  effects: EngineEffectIntent[],
+  kind: EffectKind,
+  effectCounter: number,
+  position: EngineVector3,
+  color: string | undefined,
+  scale: number,
+  createdAt: number,
+  duration: number,
+): number => {
+  const result = createEffectIntent(
+    kind,
+    effectCounter,
+    position,
+    color,
+    scale,
+    createdAt,
+    duration,
+  );
+  effects.push(result.effect);
+  return result.newCounter;
+};
+
+const emitEnemyHitEffects = (
+  effects: EngineEffectIntent[],
+  enemy: EngineEnemy,
+  position: EngineVector3,
+  shieldDamage: number,
+  hpDamage: number,
+  remainingHp: number,
+  addedFreeze: number | undefined,
+  nowSeconds: number,
+  effectCounter: number,
+): number => {
+  const enemyScale = enemy.scale ?? DEFAULT_EFFECT_SCALE;
+  let nextEffectCounter = effectCounter;
+
+  if (shieldDamage > 0) {
+    nextEffectCounter = pushEffect(
+      effects,
+      EffectKind.ShieldHit,
+      nextEffectCounter,
+      position,
+      SHIELD_HIT_EFFECT_COLOR,
+      enemyScale,
+      nowSeconds,
+      SHIELD_HIT_EFFECT_DURATION,
+    );
+  }
+
+  if (hpDamage > 0 && remainingHp > 0) {
+    nextEffectCounter = pushEffect(
+      effects,
+      EffectKind.HpHit,
+      nextEffectCounter,
+      position,
+      HP_HIT_EFFECT_COLOR,
+      enemyScale,
+      nowSeconds,
+      HP_HIT_EFFECT_DURATION,
+    );
+  }
+
+  if (addedFreeze !== undefined && addedFreeze > 0) {
+    nextEffectCounter = pushEffect(
+      effects,
+      EffectKind.Freeze,
+      nextEffectCounter,
+      position,
+      FREEZE_EFFECT_COLOR,
+      enemyScale,
+      nowSeconds,
+      FREEZE_EFFECT_DURATION,
+    );
+  }
+
+  if (remainingHp <= 0) {
+    nextEffectCounter = pushEffect(
+      effects,
+      EffectKind.Death,
+      nextEffectCounter,
+      position,
+      enemy.color,
+      enemyScale,
+      nowSeconds,
+      DEATH_EFFECT_DURATION,
+    );
+  }
+
+  return nextEffectCounter;
+};
 
 const applyEnemyImpacts = (
   state: EngineState,
@@ -67,21 +168,24 @@ const applyEnemyImpacts = (
     const frozenValue = enemy.frozen ?? 0;
     const nextFrozen = addedFreeze !== undefined ? Math.max(frozenValue, addedFreeze) : frozenValue;
 
+    const rawPosition = enemyPositions.get(enemy.id) ?? ensureEnemyPosition(enemy, impactContext);
+    const position: EngineVector3 = [rawPosition[0], rawPosition[1], rawPosition[2]];
+
+    nextEffectCounter = emitEnemyHitEffects(
+      effects,
+      enemy,
+      position,
+      shieldDamage,
+      hpDamage,
+      remainingHp,
+      addedFreeze,
+      nowSeconds,
+      nextEffectCounter,
+    );
+
     if (remainingHp <= 0) {
       const reward = Math.floor((enemy.reward ?? 0) * greedMultiplier);
       killedEvents.push({ type: 'EnemyKilled', enemyId: enemy.id, reward });
-
-      const position = enemyPositions.get(enemy.id) ?? ensureEnemyPosition(enemy, impactContext);
-      const explosion = createExplosionEffect(
-        nextEffectCounter,
-        [position[0], position[1], position[2]],
-        enemy.color,
-        enemy.scale ?? DEFAULT_EFFECT_SCALE,
-        nowSeconds,
-        EFFECT_DURATION_SECONDS,
-      );
-      nextEffectCounter = explosion.newCounter;
-      effects.push(explosion.effect);
       continue;
     }
 
@@ -177,17 +281,18 @@ export const stepProjectiles = (
         const impactPos = targetPos;
 
         // Visual Effect for AOE Impact
-        const explosion = createExplosionEffect(
+        const splash = createEffectIntent(
+          EffectKind.Splash,
           nextEffectCounter,
           impactPos,
           projectile.color,
           projectile.splashRadius,
           context.nowMs / 1000,
-          0.5,
+          SPLASH_EFFECT_DURATION,
         );
-        nextEffectCounter = explosion.newCounter;
-        addedEffects.push(explosion.effect);
-        events.deferred.push({ type: 'EffectSpawned', effectId: explosion.effect.id });
+        nextEffectCounter = splash.newCounter;
+        addedEffects.push(splash.effect);
+        events.deferred.push({ type: 'EffectSpawned', effectId: splash.effect.id });
 
         findTargetsInSplash(
           impactPos,

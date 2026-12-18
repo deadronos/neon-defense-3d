@@ -13,10 +13,11 @@ import type {
 import { MAP_LAYOUTS, TILE_SIZE } from '../../game/maps/mapLayouts';
 import {
   buildEnemyTypeMap,
-  toWaveState,
+  toEffectEntity,
   toEnemyEntity,
   toProjectileEntity,
   toTowerEntity,
+  toWaveState,
 } from '../../game/transforms';
 import { TowerType } from '../../types';
 
@@ -99,5 +100,27 @@ describe('transforms', () => {
     const ent = toTowerEntity(tower);
     expect(ent.gridPos[0]).toBe(2);
     expect(ent.position[0]).toBe(2 * TILE_SIZE);
+  });
+
+  it('toEffectEntity carries typed effect kind and fields', () => {
+    const effect = toEffectEntity({
+      id: 'fx1',
+      type: 'shieldHit',
+      position: [1, 0, 2],
+      color: '#22d3ee',
+      scale: 0.4,
+      duration: 0.45,
+      createdAt: 2,
+    });
+
+    expect(effect).toEqual({
+      id: 'fx1',
+      type: 'shieldHit',
+      position: [1, 0, 2],
+      color: '#22d3ee',
+      scale: 0.4,
+      duration: 0.45,
+      createdAt: 2,
+    });
   });
 });

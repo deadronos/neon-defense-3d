@@ -1,6 +1,8 @@
+import type { EffectKind } from '../../../types';
 import type { EngineEffectIntent, EngineVector3 } from '../types';
 
-export const createExplosionEffect = (
+export const createEffectIntent = (
+  kind: EffectKind,
   effectCounter: number,
   position: EngineVector3,
   color: string | undefined,
@@ -11,7 +13,7 @@ export const createExplosionEffect = (
   const newCounter = effectCounter + 1;
   const effect: EngineEffectIntent = {
     id: `effect-${newCounter}`,
-    type: 'explosion',
+    type: kind,
     position,
     color,
     scale,
