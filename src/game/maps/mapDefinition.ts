@@ -2,6 +2,7 @@ import { TileModifierType, TileType } from '../../types';
 import type { TileModifier } from '../../types';
 
 import { MAP_LAYOUTS, TILE_SIZE } from './mapLayouts';
+import { filterCompatibleTileModifiers } from './modifiers';
 
 export interface TileModifierEntry {
   x: number;
@@ -93,7 +94,7 @@ export const createMapDefinitionFromLayout = (params: CreateMapDefinitionParams)
     spawns,
     bases,
     ...(themeId !== undefined ? { themeId } : {}),
-    modifiers: modifiers ?? [],
+    modifiers: filterCompatibleTileModifiers(modifiers, layout),
     ...(minPathLength !== undefined ? { minPathLength } : {}),
   };
 };

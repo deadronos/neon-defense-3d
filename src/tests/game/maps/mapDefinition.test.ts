@@ -88,7 +88,7 @@ describe('MapDefinition and CLASSIC_MAPS', () => {
       id: 'multi',
       name: 'Multi Lane',
       layout,
-      modifiers: [{ x: 3, z: 2, type: 'boost', value: 1.2 }],
+      modifiers: [{ x: 3, z: 2, type: 'energized', value: 1.2 }],
     });
 
     expect(def.spawns).toEqual([
@@ -99,7 +99,7 @@ describe('MapDefinition and CLASSIC_MAPS', () => {
       [7, 2],
       [7, 3],
     ]);
-    expect(def.modifiers).toEqual([{ x: 3, z: 2, type: 'boost', value: 1.2 }]);
+    expect(def.modifiers).toEqual([{ x: 3, z: 2, type: 'energized', value: 1.2 }]);
   });
 
   it('builds CLASSIC_MAPS from MAP_LAYOUTS with consistent metadata', () => {

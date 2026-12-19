@@ -12,6 +12,7 @@ import type { MapDefinition } from '../../../game/maps/mapDefinition';
 import { TILE_SIZE } from '../../../game/maps/mapLayouts';
 import {
   TILE_MODIFIER_CONFIGS,
+  filterCompatibleTileModifiers,
   getEnemyTileModifierEffects,
   getTileModifierAt,
   getTowerModifierBonuses,
@@ -261,5 +262,32 @@ describe('MapDefinition JSON serialization', () => {
       ok: true,
       errors: [],
     });
+  });
+
+  it('filters incompatible, duplicate, and out-of-bounds modifiers in createMapDefinitionFromLayout', () => {
+    const rawModifiers = [
+      { x: 1, z: 0, type: TileModifierType.Energized }, // valid (Grass)
+      { x: 1, z: 0, type: TileModifierType.HighGround }, // duplicate
+      { x: 2, z: 1, type: TileModifierType.PowerNode }, // invalid: buildable buff on Path
+      { x: 0, z: 0, type: TileModifierType.Hazard }, // invalid: hazard on Grass
+      { x: 99, z: 0, type: TileModifierType.Energized }, // out of bounds
+      { x: 2, z: 1, type: TileModifierType.Hazard }, // valid (Path)
+    ];
+
+    expect(filterCompatibleTileModifiers(rawModifiers, SAMPLE_LAYOUT)).toEqual([
+      { x: 1, z: 0, type: TileModifierType.Energized },
+      { x: 2, z: 1, type: TileModifierType.Hazard },
+    ]);
+
+    const mapDef = createMapDefinitionFromLayout({
+      id: 'filtered-test',
+      name: 'Filtered Test',
+      layout: SAMPLE_LAYOUT,
+      modifiers: rawModifiers,
+    });
+    expect(mapDef.modifiers).toEqual([
+      { x: 1, z: 0, type: TileModifierType.Energized },
+      { x: 2, z: 1, type: TileModifierType.Hazard },
+    ]);
   });
 });
