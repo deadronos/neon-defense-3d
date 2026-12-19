@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Neon Defense 3D">
+  <defs>
+    <radialGradient id="bg-glow" cx="50%" cy="46%" r="58%">
+      <stop offset="0%" stop-color="#17143a" />
+      <stop offset="55%" stop-color="#0b0d24" />
+      <stop offset="100%" stop-color="#040510" />
+    </radialGradient>
+    <linearGradient id="cyan-edge" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5ffbff" />
+      <stop offset="100%" stop-color="#00b7ff" />
+    </linearGradient>
+    <linearGradient id="pink-core" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff66a8" />
+      <stop offset="50%" stop-color="#ff0055" />
+      <stop offset="100%" stop-color="#b8005f" />
+    </linearGradient>
+    <linearGradient id="cube-left" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00f2ff" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#0066aa" stop-opacity="0.92" />
+    </linearGradient>
+    <linearGradient id="cube-right" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff2e7a" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#7a0044" stop-opacity="0.96" />
+    </linearGradient>
+    <linearGradient id="cube-top" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a8f9ff" />
+      <stop offset="55%" stop-color="#22d3ee" />
+      <stop offset="100%" stop-color="#ff2e7a" />
+    </linearGradient>
+    <filter id="glow-soft" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="10" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Rounded dark neon base -->
+  <rect width="512" height="512" rx="108" fill="url(#bg-glow)" />
+
+  <!-- Subtle outer frame -->
+  <rect
+    x="22"
+    y="22"
+    width="468"
+    height="468"
+    rx="88"
+    fill="none"
+    stroke="url(#cyan-edge)"
+    stroke-width="6"
+    stroke-opacity="0.32"
+  />
+
+  <!-- Isometric hex shield ring -->
+  <polygon
+    points="256,56 429,156 429,356 256,456 83,356 83,156"
+    fill="none"
+    stroke="url(#cyan-edge)"
+    stroke-width="18"
+    stroke-linejoin="round"
+    filter="url(#glow-soft)"
+  />
+  <polygon
+    points="256,56 429,156 429,356 256,456 83,356 83,156"
+    fill="none"
+    stroke="#00f2ff"
+    stroke-width="6"
+    stroke-linejoin="round"
+    stroke-opacity="0.85"
+  />
+
+  <!-- Isometric 3D defense turret base -->
+  <g filter="url(#glow-soft)">
+    <!-- Top diamond face -->
+    <polygon
+      points="256,144 366,208 256,272 146,208"
+      fill="url(#cube-top)"
+      stroke="#e0ffff"
+      stroke-width="4"
+      stroke-linejoin="round"
+    />
+    <!-- Left cyan face -->
+    <polygon
+      points="146,208 256,272 256,386 146,322"
+      fill="url(#cube-left)"
+      stroke="#5ffbff"
+      stroke-width="4"
+      stroke-linejoin="round"
+    />
+    <!-- Right magenta face -->
+    <polygon
+      points="366,208 256,272 256,386 366,322"
+      fill="url(#cube-right)"
+      stroke="#ff66a8"
+      stroke-width="4"
+      stroke-linejoin="round"
+    />
+  </g>
+
+  <!-- Turret energy core / spire -->
+  <polygon
+    points="256,120 302,196 256,226 210,196"
+    fill="url(#pink-core)"
+    stroke="#ffd6e8"
+    stroke-width="5"
+    stroke-linejoin="round"
+  />
+  <circle cx="256" cy="186" r="16" fill="#ffffff" fill-opacity="0.92" />
+</svg>
