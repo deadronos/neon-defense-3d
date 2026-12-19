@@ -18,6 +18,7 @@ import { useGameMap } from './hooks/useDerivedEntities';
 import { useGameActions } from './hooks/useGameActions';
 import { useGameStep } from './hooks/useGameStep';
 import { useGameStores } from './hooks/useGameStores';
+import { resolveActiveMap } from './runtimeSync';
 import { toTowerEntity } from './transforms';
 
 // eslint-disable-next-line max-lines-per-function
@@ -70,6 +71,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
     nextRoguePhase,
     setCustomMapLayout,
     startCustomMap,
+    startChallenge,
   } = useGameActions({
     getRuntime,
     dispatch,
@@ -152,6 +154,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
         nextRoguePhase,
         setCustomMapLayout,
         startCustomMap,
+        startChallenge,
       }),
     [
       gameState,
@@ -188,16 +191,29 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
       nextRoguePhase,
       setCustomMapLayout,
       startCustomMap,
+      startChallenge,
     ],
   );
 
   const renderStateValue = useMemo(() => buildRenderStateValue(renderStateRef), [renderStateRef]);
+
+  const activeMap = useMemo(
+    () =>
+      resolveActiveMap({
+        currentMapIndex: ui.currentMapIndex,
+        customMapLayout: ui.customMapLayout,
+        customMapModifiers: ui.customMapModifiers,
+        customMapThemeId: ui.customMapThemeId,
+      }),
+    [ui.currentMapIndex, ui.customMapLayout, ui.customMapModifiers, ui.customMapThemeId],
+  );
 
   const worldValue = useMemo(
     () =>
       buildWorldValue({
         mapGrid,
         currentMapIndex: ui.currentMapIndex,
+        tileModifiers: activeMap.modifiers,
         placeTower,
         isValidPlacement,
         upgrades: ui.upgrades,
@@ -210,6 +226,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
     [
       mapGrid,
       ui.currentMapIndex,
+      activeMap.modifiers,
       placeTower,
       isValidPlacement,
       ui.upgrades,

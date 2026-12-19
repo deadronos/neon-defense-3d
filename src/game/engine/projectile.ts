@@ -61,6 +61,9 @@ export const resolveEnemyArmor = (enemy: EngineEnemy): number => {
 export interface StepProjectilesOptions {
   greedMultiplier?: number;
   tileSize?: number;
+  mapWidth?: number;
+  mapHeight?: number;
+  routes?: readonly (readonly EngineVector2[])[];
 }
 
 const DEFAULT_TILE_SIZE = 2;
@@ -541,7 +544,10 @@ const prepareProjectileStepCaches = (
   enemies: readonly EngineEnemy[],
   pathWaypoints: readonly EngineVector2[],
   tileSize: number,
+  mapWidth?: number,
+  mapHeight?: number,
   cache?: EngineCache,
+  routes?: readonly (readonly EngineVector2[])[],
 ) => {
   const { hits, freezeHits, activeProjectiles, enemiesById } = getOrCreateProjectileCaches(cache);
   const accumulators = cache
@@ -571,7 +577,10 @@ const prepareProjectileStepCaches = (
     enemyPositionPool,
     spatialGrid: cache?.spatialGrid,
     pathWaypoints,
+    routes,
     tileSize,
+    mapWidth,
+    mapHeight,
   };
 
   return {
@@ -615,7 +624,15 @@ export const stepProjectiles = (
     enemyPositions,
     targetPositions,
     impactContext,
-  } = prepareProjectileStepCaches(state.enemies, pathWaypoints, tileSize, cache);
+  } = prepareProjectileStepCaches(
+    state.enemies,
+    pathWaypoints,
+    tileSize,
+    options.mapWidth,
+    options.mapHeight,
+    cache,
+    options.routes,
+  );
   const impactPoolCursor = { index: 0 };
 
   let frameTotalDamage = 0;

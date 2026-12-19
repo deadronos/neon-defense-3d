@@ -1,4 +1,5 @@
-import { MAP_WIDTH, MAP_HEIGHT, TILE_SIZE } from '../maps/mapLayouts';
+import { DEFAULT_MAP_HEIGHT, DEFAULT_MAP_WIDTH } from '../maps/mapDefinition';
+import { TILE_SIZE } from '../maps/mapLayouts';
 
 import { writeEnemyWorldPosition } from './selectors';
 import type { EngineEnemy, EngineMutableVector3, EngineVector2, EngineVector3 } from './types';
@@ -22,12 +23,13 @@ export const buildSpatialGrid = (
   enemies: EngineEnemy[],
   pathWaypoints: readonly EngineVector2[],
   tileSize: number = TILE_SIZE,
-  width: number = MAP_WIDTH,
-  height: number = MAP_HEIGHT,
+  width: number = DEFAULT_MAP_WIDTH,
+  height: number = DEFAULT_MAP_HEIGHT,
   reuseGrid?: SpatialGrid,
   scratchPosition: EngineMutableVector3 = [0, 0, 0],
   enemyPositions?: Map<string, EngineMutableVector3>,
   enemyPositionPool?: EngineMutableVector3[],
+  routes?: readonly (readonly EngineVector2[])[],
 ): SpatialGrid => {
   const size = width * height;
   const reused = reuseGrid?.length === size ? reuseGrid : undefined;
@@ -46,7 +48,7 @@ export const buildSpatialGrid = (
   }
 
   for (const enemy of enemies) {
-    const pos = writeEnemyWorldPosition(scratchPosition, enemy, pathWaypoints, tileSize);
+    const pos = writeEnemyWorldPosition(scratchPosition, enemy, pathWaypoints, tileSize, routes);
     if (enemyPositions) {
       const stored = enemyPositionPool?.pop() ?? [0, 0, 0];
       stored[0] = pos[0];
@@ -78,8 +80,8 @@ export const forEachNearbyEnemy = (
   position: EngineVector3,
   radius: number,
   tileSize: number = TILE_SIZE,
-  width: number = MAP_WIDTH,
-  height: number = MAP_HEIGHT,
+  width: number = DEFAULT_MAP_WIDTH,
+  height: number = DEFAULT_MAP_HEIGHT,
   visit: (enemy: EngineEnemy) => void,
 ) => {
   const centerX = position[0] / tileSize;
@@ -118,8 +120,8 @@ export const getNearbyEnemies = (
   position: EngineVector3,
   radius: number,
   tileSize: number = TILE_SIZE,
-  width: number = MAP_WIDTH,
-  height: number = MAP_HEIGHT,
+  width: number = DEFAULT_MAP_WIDTH,
+  height: number = DEFAULT_MAP_HEIGHT,
 ): EngineEnemy[] => {
   const centerX = position[0] / tileSize;
   const centerZ = position[2] / tileSize;

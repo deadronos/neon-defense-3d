@@ -5,7 +5,10 @@ import { DEFAULT_RUN_SEED } from '../game/engine/rng';
 import { MAX_LIVES } from '../game/engine/uiReducer';
 import { getWavePreview } from '../game/engine/waveDirector';
 import { useGameUi } from '../game/gameContexts';
+import { getDailyChallenge } from '../game/maps/challenges';
+import type { DailyChallenge, SectorOption } from '../game/maps/challenges';
 import { getMetaBonuses } from '../game/metaProgression';
+import { resolveActiveMap } from '../game/runtimeSync';
 import { TowerType } from '../types';
 
 import { ResearchLabModal } from './ResearchLabModal';
@@ -16,6 +19,7 @@ import { GameOverScreen } from './ui/GameOverScreen';
 import { IdleScreen } from './ui/IdleScreen';
 import { KillStreakAnnouncer } from './ui/KillStreakAnnouncer';
 import { MapEditorModal } from './ui/MapEditorModal';
+import { SectorSelectModal } from './ui/SectorSelectModal';
 import { SettingsModal } from './ui/SettingsModal';
 import { TopBar } from './ui/TopBar';
 import { UpgradeInspector } from './ui/UpgradeInspector';
@@ -28,6 +32,9 @@ interface MenuOverlayProps {
   showTechTree: boolean;
   showMapEditor: boolean;
   showResearchLab: boolean;
+  showSectorSelect: boolean;
+  currentMapIndex: number;
+  runSeed: string;
   shards: number;
   restoreFocusTo: Element | null;
   onStart: () => void;
@@ -36,6 +43,11 @@ interface MenuOverlayProps {
   onCloseTechTree: () => void;
   onOpenMapEditor: () => void;
   onCloseMapEditor: () => void;
+  onOpenSectorSelect: () => void;
+  onCloseSectorSelect: () => void;
+  onSelectDaily: (challenge: DailyChallenge) => void;
+  onSelectSector: (option: SectorOption) => void;
+  onStartDailyChallenge: () => void;
   onPlayCustomMap: (layout: number[][]) => void;
   onOpenResearchLab: () => void;
   onCloseResearchLab: () => void;
@@ -47,6 +59,9 @@ const MenuOverlay = ({
   showTechTree,
   showMapEditor,
   showResearchLab,
+  showSectorSelect,
+  currentMapIndex,
+  runSeed,
   shards,
   restoreFocusTo,
   onStart,
@@ -55,13 +70,18 @@ const MenuOverlay = ({
   onCloseTechTree,
   onOpenMapEditor,
   onCloseMapEditor,
+  onOpenSectorSelect,
+  onCloseSectorSelect,
+  onSelectDaily,
+  onSelectSector,
+  onStartDailyChallenge,
   onPlayCustomMap,
   onOpenResearchLab,
   onCloseResearchLab,
   onStartNextSector,
 }: MenuOverlayProps) => (
   <>
-    <div inert={showTechTree || showMapEditor || showResearchLab}>
+    <div inert={showTechTree || showMapEditor || showResearchLab || showSectorSelect}>
       {victory ? (
         <VictoryPopup onOpenTechTree={onOpenTechTree} />
       ) : (
@@ -70,6 +90,8 @@ const MenuOverlay = ({
           onOpenTechTree={onOpenTechTree}
           onOpenMapEditor={onOpenMapEditor}
           onOpenResearchLab={onOpenResearchLab}
+          onOpenSectorSelect={onOpenSectorSelect}
+          onStartDailyChallenge={onStartDailyChallenge}
           shards={shards}
           onStartRoguelite={onStartRoguelite}
         />
@@ -87,6 +109,16 @@ const MenuOverlay = ({
       <MapEditorModal
         onClose={onCloseMapEditor}
         onPlayMap={onPlayCustomMap}
+        restoreFocusTo={restoreFocusTo}
+      />
+    )}
+    {showSectorSelect && (
+      <SectorSelectModal
+        sectorIndex={Math.max(0, currentMapIndex)}
+        seed={runSeed}
+        onClose={onCloseSectorSelect}
+        onSelectDaily={onSelectDaily}
+        onSelectSector={onSelectSector}
         restoreFocusTo={restoreFocusTo}
       />
     )}
@@ -156,11 +188,13 @@ export const UI = () => {
     setGameSpeed,
     startRogueliteRun,
     startCustomMap,
+    startChallenge,
   } = useGameUi();
 
   const [showTechTree, setShowTechTree] = useState(false);
   const [showMapEditor, setShowMapEditor] = useState(false);
   const [showResearchLab, setShowResearchLab] = useState(false);
+  const [showSectorSelect, setShowSectorSelect] = useState(false);
   const [settingsSpeed, setSettingsSpeed] = useState<number | null>(null);
   const showSettings = settingsSpeed !== null;
   const lastSpeed = useRef(1);
@@ -182,13 +216,55 @@ export const UI = () => {
     previousModalFocus.current = document.activeElement;
     setShowResearchLab(true);
   };
+  const openSectorSelect = () => {
+    previousModalFocus.current = document.activeElement;
+    setShowSectorSelect(true);
+  };
   const closeSettings = () => setSettingsSpeed(null);
   const closeTechTree = () => setShowTechTree(false);
   const closeMapEditor = () => setShowMapEditor(false);
   const closeResearchLab = () => setShowResearchLab(false);
+  const closeSectorSelect = () => setShowSectorSelect(false);
   const playCustomMap = (layout: number[][]) => {
     setShowMapEditor(false);
     startCustomMap(layout);
+  };
+  const launchDaily = (challenge: DailyChallenge) => {
+    setShowSectorSelect(false);
+    if (startChallenge) {
+      startChallenge({
+        challengeId: challenge.id,
+        seed: challenge.seed,
+        layout: challenge.map.layout,
+        modifiers: challenge.modifiers,
+        tileModifiers: challenge.map.modifiers,
+        themeId: challenge.map.themeId,
+      });
+    } else {
+      startCustomMap(challenge.map.layout, {
+        modifiers: challenge.map.modifiers,
+        themeId: challenge.map.themeId,
+      });
+    }
+  };
+  const launchDailyFromIdle = () => launchDaily(getDailyChallenge());
+  const launchSectorOption = (option: SectorOption) => {
+    setShowSectorSelect(false);
+    if (startChallenge) {
+      startChallenge({
+        challengeId: option.id,
+        seed: option.seed,
+        layout: option.map.layout,
+        modifiers: option.modifiers,
+        tileModifiers: option.map.modifiers,
+        themeId: option.map.themeId,
+      });
+    } else {
+      startCustomMap(option.map.layout, {
+        modifiers: option.map.modifiers,
+        themeId: option.map.themeId,
+      });
+    }
   };
 
   const togglePause = () => {
@@ -207,6 +283,7 @@ export const UI = () => {
     else if (showResearchLab) closeResearchLab();
     else if (showTechTree) closeTechTree();
     else if (showMapEditor) closeMapEditor();
+    else if (showSectorSelect) closeSectorSelect();
     else if (selectedTowerEntity) setSelectedEntityId(null);
     else if (selectedTower) setSelectedTower(null);
   };
@@ -234,6 +311,7 @@ export const UI = () => {
     setShowTechTree(false);
     setShowMapEditor(false);
     setShowResearchLab(false);
+    setShowSectorSelect(false);
     setSettingsSpeed(null);
   }, [gameState.gameStatus]);
 
@@ -270,6 +348,9 @@ export const UI = () => {
         showTechTree={showTechTree}
         showMapEditor={showMapEditor}
         showResearchLab={showResearchLab}
+        showSectorSelect={showSectorSelect}
+        currentMapIndex={gameState.currentMapIndex}
+        runSeed={runSeed}
         shards={gameState.metaProgression?.shards ?? 0}
         restoreFocusTo={previousModalFocus.current}
         onStart={startGame}
@@ -278,6 +359,11 @@ export const UI = () => {
         onCloseTechTree={closeTechTree}
         onOpenMapEditor={openMapEditor}
         onCloseMapEditor={closeMapEditor}
+        onOpenSectorSelect={openSectorSelect}
+        onCloseSectorSelect={closeSectorSelect}
+        onSelectDaily={launchDaily}
+        onSelectSector={launchSectorOption}
+        onStartDailyChallenge={launchDailyFromIdle}
         onPlayCustomMap={playCustomMap}
         onOpenResearchLab={openResearchLab}
         onCloseResearchLab={closeResearchLab}
@@ -333,6 +419,12 @@ export const UI = () => {
             selectedTowerEntity={selectedTowerEntity}
             upgrades={gameState.upgrades}
             metaUpgrades={metaUpgrades}
+            tileModifiers={
+              resolveActiveMap({
+                currentMapIndex: gameState.currentMapIndex,
+                customMapLayout: gameState.customMapLayout,
+              }).modifiers
+            }
             money={gameState.money}
             onClose={() => setSelectedEntityId(null)}
             onUpgrade={upgradeTower}

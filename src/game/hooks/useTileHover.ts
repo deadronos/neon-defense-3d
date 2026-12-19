@@ -7,6 +7,7 @@ import type { TowerEntity, TowerType } from '../../types';
 import { gridKey } from '../../utils/gridKey';
 import { useWorld } from '../gameContexts';
 import { TILE_SIZE } from '../maps/mapLayouts';
+import { getTileModifierAt } from '../maps/modifiers';
 import { canLinkTowers } from '../synergies';
 import { getPlacementPreviewStats } from '../utils';
 
@@ -25,6 +26,7 @@ const resolvePlacementPreviewRange = (
   towers: readonly TowerEntity[],
   upgrades: Parameters<typeof getPlacementPreviewStats>[4],
   metaUpgrades: Parameters<typeof getPlacementPreviewStats>[5],
+  tileModifier: Parameters<typeof getPlacementPreviewStats>[6],
 ): number => {
   if (!selectedTower) return 0;
   return getPlacementPreviewStats(
@@ -38,6 +40,7 @@ const resolvePlacementPreviewRange = (
     })),
     upgrades,
     metaUpgrades,
+    tileModifier,
   ).range;
 };
 
@@ -45,6 +48,7 @@ export const useTileHover = () => {
   const {
     upgrades,
     metaUpgrades,
+    tileModifiers,
     placeTower,
     isValidPlacement,
     selectedTower,
@@ -87,8 +91,9 @@ export const useTileHover = () => {
         renderStateRef.current.towers,
         upgrades,
         metaUpgrades,
+        getTileModifierAt(tileModifiers, tile.x, tile.z),
       ),
-    [metaUpgrades, renderStateRef, selectedTower, upgrades],
+    [metaUpgrades, renderStateRef, selectedTower, tileModifiers, upgrades],
   );
 
   useEffect(() => {

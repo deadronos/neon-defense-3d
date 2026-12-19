@@ -1,7 +1,8 @@
-import type { ActiveSynergy, TowerType, UpgradeLevels } from '../types';
+import type { ActiveSynergy, TileModifier, TowerType, UpgradeLevels } from '../types';
 import { SynergyType, UpgradeType } from '../types';
 
 import { TOWER_CONFIGS } from './config/towerConfigs';
+import { TILE_MODIFIER_CONFIGS } from './maps/modifiers';
 import { getMetaBonuses } from './metaProgression';
 import type { MetaUpgradeLevels } from './metaProgression';
 import { calculateSynergies } from './synergies';
@@ -60,6 +61,7 @@ export const getPlacementPreviewStats = (
   towers: readonly PlacementPreviewTower[],
   upgrades?: UpgradeLevels,
   metaUpgrades?: MetaUpgradeLevels,
+  tileModifier?: TileModifier,
 ) => {
   const candidateId = resolvePreviewTowerId(towers);
   const candidate: PlacementPreviewTower = {
@@ -72,6 +74,7 @@ export const getPlacementPreviewStats = (
     upgrades,
     metaUpgrades,
     activeSynergies: synergies.get(candidateId) ?? [],
+    tileModifier,
   });
 };
 
@@ -85,10 +88,11 @@ export const getTowerStats = (
     upgrades?: UpgradeLevels;
     metaUpgrades?: MetaUpgradeLevels;
     activeSynergies?: ActiveSynergy[];
+    tileModifier?: TileModifier;
   } = {},
 ) => {
   const base = TOWER_CONFIGS[type];
-  const { upgrades = {}, metaUpgrades, activeSynergies = [] } = context;
+  const { upgrades = {}, metaUpgrades, activeSynergies = [], tileModifier } = context;
   const metaBonuses = getMetaBonuses(metaUpgrades);
 
   let dmgMult =
@@ -119,10 +123,19 @@ export const getTowerStats = (
     }
   }
 
+  // Apply tile modifier multipliers multiplicatively so terrain bonuses scale cleanly with upgrades.
+  let modifierCooldownMult = 1;
+  if (tileModifier) {
+    const modConfig = TILE_MODIFIER_CONFIGS[tileModifier.type];
+    dmgMult *= modConfig.damageMultiplier;
+    rangeMult *= modConfig.rangeMultiplier;
+    modifierCooldownMult = modConfig.cooldownMultiplier;
+  }
+
   // Cooldown is uniform 1/FireRate.
-  // Base cooldown is reduced by level. Then we divide by fireRateMult.
+  // Base cooldown is reduced by level. Then we divide by fireRateMult and apply modifier cooldown.
   const levelCooldown = Math.max(base.cooldown * 0.5, base.cooldown * (1 - (level - 1) * 0.05));
-  const finalCooldown = levelCooldown / fireRateMult;
+  const finalCooldown = (levelCooldown / fireRateMult) * modifierCooldownMult;
 
   return {
     damage: Math.floor(base.damage * Math.pow(1.5, level - 1) * dmgMult),

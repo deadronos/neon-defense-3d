@@ -1,4 +1,5 @@
 import type { UpgradeLevels } from '../../types';
+import type { TileModifierEntry } from '../maps/mapDefinition';
 import type { MetaUpgradeLevels } from '../metaProgression';
 
 import { stepEnemies } from './enemy';
@@ -52,13 +53,20 @@ export interface EngineCache {
 
 export interface StepEngineOptions {
   greedMultiplier?: number;
+  enemySpeedMultiplier?: number;
+  enemyHpMultiplier?: number;
+  bountyMultiplier?: number;
   currentMoney?: number;
   prepTimeMs?: number;
   roguePhase?: number;
   runSeed?: string;
   tileSize?: number;
+  mapWidth?: number;
+  mapHeight?: number;
   upgrades?: UpgradeLevels;
   metaUpgrades?: MetaUpgradeLevels;
+  routes?: readonly (readonly EngineVector2[])[];
+  tileModifiers?: readonly TileModifierEntry[];
 }
 
 export const stepEngine = (
@@ -75,21 +83,45 @@ export const stepEngine = (
     context.metaUpgrades = options.metaUpgrades;
   }
   const tileSize = options.tileSize;
+  const routes = options.routes;
   const waveResult = stepWave(state, pathWaypoints, context, {
     prepTimeMs: options.prepTimeMs,
     roguePhase: options.roguePhase,
     runSeed: options.runSeed,
     currentMoney: options.currentMoney,
     greedMultiplier: options.greedMultiplier,
+    enemySpeedMultiplier: options.enemySpeedMultiplier,
+    enemyHpMultiplier: options.enemyHpMultiplier,
+    bountyMultiplier: options.bountyMultiplier,
+    routes,
   });
   let workingState = applyEnginePatch(state, waveResult.patch);
   let patch: EnginePatch = mergePatch({}, waveResult.patch);
 
-  const enemyResult = stepEnemies(workingState, pathWaypoints, context, { tileSize }, cache);
+  const tileModifiers = options.tileModifiers;
+  const enemyResult = stepEnemies(
+    workingState,
+    pathWaypoints,
+    context,
+    { tileSize, routes, tileModifiers },
+    cache,
+  );
   workingState = applyEnginePatch(workingState, enemyResult.patch);
   patch = mergePatch(patch, enemyResult.patch);
 
-  const towerResult = stepTowers(workingState, pathWaypoints, context, { tileSize }, cache);
+  const towerResult = stepTowers(
+    workingState,
+    pathWaypoints,
+    context,
+    {
+      tileSize,
+      mapWidth: options.mapWidth,
+      mapHeight: options.mapHeight,
+      routes,
+      tileModifiers,
+    },
+    cache,
+  );
   workingState = applyEnginePatch(workingState, towerResult.patch);
   patch = mergePatch(patch, towerResult.patch);
 
@@ -100,6 +132,9 @@ export const stepEngine = (
     {
       tileSize,
       greedMultiplier: options.greedMultiplier,
+      mapWidth: options.mapWidth,
+      mapHeight: options.mapHeight,
+      routes,
     },
     cache,
   );

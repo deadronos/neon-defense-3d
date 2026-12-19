@@ -1,5 +1,34 @@
 import type { WaveArchetypeId, WavePreview } from './game/engine/waveDirector';
+import type { SectorModifier } from './game/maps/challenges';
 import type { MetaProgressionState } from './game/metaProgression';
+
+export type { MapDefinition, MapSize, TileModifierEntry } from './game/maps/mapDefinition';
+
+/**
+ * Closed union of supported tile modifier types.
+ */
+export const TileModifierType = {
+  /** Boosts tower damage (+25%) and reduces cooldown (-10%). */
+  Energized: 'energized',
+  /** Boosts tower range (+25%). */
+  HighGround: 'high_ground',
+  /** Slows enemies (-25%) and applies non-lethal chip damage on path tiles. */
+  Hazard: 'hazard',
+  /** Balanced node granting +15% damage and +15% range. */
+  PowerNode: 'power_node',
+} as const;
+
+export type TileModifierType = (typeof TileModifierType)[keyof typeof TileModifierType];
+
+/**
+ * Placement and behavior metadata for a single modified map tile.
+ */
+export interface TileModifier {
+  x: number;
+  z: number;
+  type: TileModifierType;
+  value?: number;
+}
 
 /**
  * Represents a 2D vector as a tuple of [x, y] coordinates.
@@ -55,6 +84,10 @@ export interface GameState {
   customMapLayout: number[][] | null;
   /** Seed for the deterministic run-scoped engine RNG. */
   runSeed?: string;
+  /** Active daily challenge or selected sector ID, if any. */
+  activeChallengeId?: string | null;
+  /** Active sector-wide modifiers for the current run, if any. */
+  activeSectorModifiers?: SectorModifier[];
 
   // Campaign & Tech Tree
   researchPoints: number;

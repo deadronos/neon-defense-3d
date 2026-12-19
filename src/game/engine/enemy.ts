@@ -1,7 +1,17 @@
+import { gridKey } from '../../utils/gridKey';
 import { getEnemyTypeConfig } from '../config/enemyConfigs';
+import type { TileModifierEntry } from '../maps/mapDefinition';
+import { getEnemyTileModifierEffects } from '../maps/modifiers';
+import {
+  buildWalkableRoutes,
+  canBlockTileWithoutBlockingRoutes,
+  findShortestPathToBase,
+} from '../maps/pathfinding';
+import type { MapRoute } from '../maps/pathfinding';
 
 import { getOrCreateNextEnemies } from './cacheUtils';
 import type { EnemyBreach, EngineEvent } from './events';
+import { resolveEnemyRoute } from './selectors';
 import type { EngineCache } from './step';
 import type {
   EngineEnemy,
@@ -15,6 +25,15 @@ import type {
 
 export interface StepEnemiesOptions {
   tileSize?: number;
+  routes?: readonly (readonly EngineVector2[])[];
+  tileModifiers?: readonly TileModifierEntry[];
+}
+
+export interface RerouteEnemiesResult {
+  ok: boolean;
+  enemies: EngineEnemy[];
+  routes: MapRoute[];
+  error?: string;
 }
 
 const DEFAULT_TILE_SIZE = 2;
@@ -216,26 +235,41 @@ export const stepEnemies = (
 ): EngineTickResult => {
   const tileSize = options.tileSize ?? DEFAULT_TILE_SIZE;
   const deltaSeconds = context.deltaMs / 1000;
+  const routes = options.routes;
+  const tileModifiers = options.tileModifiers;
+  const hasTileModifiers = tileModifiers !== undefined && tileModifiers.length > 0;
+  const isSingleRoute = !routes || routes.length <= 1;
 
   const events: EngineEvents = { immediate: [], deferred: [] };
   const nextEnemies = getOrCreateNextEnemies(cache);
 
-  const segmentLengths = cache
-    ? getOrUpdateSegmentLengths(cache, pathWaypoints, tileSize)
-    : undefined;
+  const singlePath = routes?.length === 1 && routes[0].length > 0 ? routes[0] : pathWaypoints;
+  const singleSegmentLengths =
+    cache && isSingleRoute ? getOrUpdateSegmentLengths(cache, singlePath, tileSize) : undefined;
 
   let livesLost = 0;
   let breaches: EnemyBreach[] | undefined;
 
   for (const enemy of state.enemies) {
     const status = applyEnemyStatusAndAbility(enemy, deltaSeconds);
+    const enemyPath = resolveEnemyRoute(enemy, pathWaypoints, routes);
+    let tileSpeedMultiplier = 1;
+    let hazardDamagePerSec = 0;
+    if (hasTileModifiers && enemyPath.length > 0) {
+      const tile = enemyPath[Math.min(Math.max(0, enemy.pathIndex), enemyPath.length - 1)];
+      const tileEffects = getEnemyTileModifierEffects(tileModifiers, tile[0], tile[1]);
+      tileSpeedMultiplier = tileEffects.speedMultiplier;
+      hazardDamagePerSec = tileEffects.damagePerSec;
+    }
+    const segmentLengths =
+      isSingleRoute && enemyPath === singlePath ? singleSegmentLengths : undefined;
     const movement = advanceAlongPath({
-      pathWaypoints,
+      pathWaypoints: enemyPath,
       segmentLengths,
       tileSize,
       pathIndex: enemy.pathIndex,
       progress: enemy.progress,
-      distance: status.speed * deltaSeconds,
+      distance: status.speed * tileSpeedMultiplier * deltaSeconds,
     });
 
     if (movement.leaked) {
@@ -247,9 +281,15 @@ export const stepEnemies = (
     }
 
     const regen = applyShieldRegeneration(enemy, deltaSeconds);
+    // Hazard chip damage is clamped to >= 1 HP so kill/bounty accounting stays owned by projectiles.
+    const nextHp =
+      hazardDamagePerSec > 0 && enemy.hp > 1
+        ? Math.max(1, enemy.hp - hazardDamagePerSec * deltaSeconds)
+        : enemy.hp;
 
     nextEnemies.push({
       ...enemy,
+      hp: nextHp,
       pathIndex: movement.pathIndex,
       progress: movement.progress,
       frozen: status.frozen,
@@ -273,4 +313,138 @@ export const stepEnemies = (
   const patch: EnginePatch = { enemies: cache ? nextEnemies.slice() : nextEnemies };
 
   return { patch, events };
+};
+
+const getEnemyCurrentTile = (
+  enemy: EngineEnemy,
+  currentRoutes: readonly (readonly EngineVector2[])[],
+): EngineVector2 | undefined => {
+  const idx = enemy.routeIndex ?? 0;
+  const route =
+    idx >= 0 && idx < currentRoutes.length && currentRoutes[idx].length > 0
+      ? currentRoutes[idx]
+      : currentRoutes[0];
+  if (route.length === 0) return undefined;
+  return route[Math.min(Math.max(0, enemy.pathIndex), route.length - 1)];
+};
+
+const collectBaseKeys = (mapLayout: readonly (readonly number[])[]): Set<string> => {
+  const baseKeys = new Set<string>();
+  for (let z = 0; z < mapLayout.length; z += 1) {
+    for (let x = 0; x < mapLayout[z].length; x += 1) {
+      if (mapLayout[z][x] === 3) {
+        baseKeys.add(gridKey(x, z));
+      }
+    }
+  }
+  return baseKeys;
+};
+
+/**
+ * Validates blocking `candidateTile` for maze building and, if valid, computes updated
+ * spawn routes and reroutes active enemies so none become stranded.
+ */
+export const rerouteEnemiesOnTileBlocked = (params: {
+  enemies: readonly EngineEnemy[];
+  mapLayout: readonly (readonly number[])[];
+  blockedTiles: ReadonlySet<string>;
+  candidateTile: EngineVector2;
+  currentRoutes?: readonly (readonly EngineVector2[])[];
+  allowBuildableTiles?: boolean;
+}): RerouteEnemiesResult => {
+  const { enemies, mapLayout, blockedTiles, candidateTile } = params;
+  const allowBuildableTiles = params.allowBuildableTiles === true;
+  const routeOptions = { blockedTiles, allowBuildableTiles };
+  const previousRoutes = buildWalkableRoutes(mapLayout, routeOptions);
+  const referenceRoutes =
+    params.currentRoutes && params.currentRoutes.length > 0
+      ? params.currentRoutes
+      : previousRoutes.map((route) => route.waypoints);
+
+  const activeEnemyTiles: EngineVector2[] = [];
+  for (const enemy of enemies) {
+    const tile = getEnemyCurrentTile(enemy, referenceRoutes);
+    if (tile) {
+      activeEnemyTiles.push(tile);
+    }
+  }
+
+  const canBlock = canBlockTileWithoutBlockingRoutes(mapLayout, blockedTiles, candidateTile, {
+    allowBuildableTiles,
+    activeEnemyTiles,
+  });
+
+  if (!canBlock) {
+    return {
+      ok: false,
+      enemies: enemies.slice(),
+      routes: previousRoutes,
+      error: 'Cannot block tile: would disconnect a route to the base.',
+    };
+  }
+
+  const nextBlocked = new Set<string>(blockedTiles);
+  nextBlocked.add(gridKey(candidateTile[0], candidateTile[1]));
+  const nextRoutes = buildWalkableRoutes(mapLayout, {
+    blockedTiles: nextBlocked,
+    allowBuildableTiles,
+  });
+  const baseKeys = collectBaseKeys(mapLayout);
+
+  const reroutedEnemies: EngineEnemy[] = enemies.map((enemy) => {
+    const currentTile = getEnemyCurrentTile(enemy, referenceRoutes);
+    if (!currentTile) {
+      return enemy;
+    }
+    const targetRouteIndex =
+      (enemy.routeIndex ?? 0) >= 0 && (enemy.routeIndex ?? 0) < nextRoutes.length
+        ? (enemy.routeIndex ?? 0)
+        : 0;
+    const assignedWaypoints = nextRoutes[targetRouteIndex]?.waypoints;
+    if (assignedWaypoints !== undefined) {
+      const existingIndex = assignedWaypoints.findIndex(
+        (wp) => wp[0] === currentTile[0] && wp[1] === currentTile[1],
+      );
+      if (existingIndex >= 0) {
+        return {
+          ...enemy,
+          routeIndex: targetRouteIndex,
+          pathIndex: existingIndex,
+          progress: enemy.progress,
+        };
+      }
+    }
+
+    const customPath = findShortestPathToBase(
+      mapLayout,
+      currentTile,
+      baseKeys,
+      nextBlocked,
+      allowBuildableTiles,
+    );
+    if (customPath.length > 0) {
+      const routeId = `enemy-reroute-${enemy.id}`;
+      const newRouteIndex = nextRoutes.length;
+      nextRoutes.push({
+        id: routeId,
+        spawn: [currentTile[0], currentTile[1]],
+        base: [customPath[customPath.length - 1][0], customPath[customPath.length - 1][1]],
+        waypoints: customPath,
+      });
+      return {
+        ...enemy,
+        routeIndex: newRouteIndex,
+        pathIndex: 0,
+        progress: 0,
+      };
+    }
+
+    return enemy;
+  });
+
+  return {
+    ok: true,
+    enemies: reroutedEnemies,
+    routes: nextRoutes,
+  };
 };

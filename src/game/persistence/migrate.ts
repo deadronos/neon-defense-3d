@@ -1,12 +1,13 @@
 import { TargetingMode, TileType } from '../../types';
 import { gridKey } from '../../utils/gridKey';
 import { DEFAULT_RUN_SEED } from '../engine/rng';
+import type { SectorModifier } from '../maps/challenges';
 import { MAP_LAYOUTS, getMapGrid } from '../maps/mapLayouts';
 
 import { isKnownTowerType, knownUpgradeKeys } from './constants';
 import type { MigrateResult, Quality, SaveV1 } from './types';
 import { clampMin, coerceInt, isRecord } from './utils';
-import { hasValidMapMetadata, validateSave } from './validation';
+import { hasValidMapMetadata, isValidSectorModifier, validateSave } from './validation';
 
 const normalizeMapIndex = (value: number, warnings: string[]): number => {
   const mapsCount = MAP_LAYOUTS.length;
@@ -96,6 +97,28 @@ export const migrateSave = (input: unknown): MigrateResult => {
   );
   const researchPoints = clampMin(coerceInt(uiIn?.researchPoints, 0), 0);
 
+  let activeChallengeId: string | null | undefined;
+  if (typeof uiIn?.activeChallengeId === 'string') {
+    activeChallengeId = uiIn.activeChallengeId;
+  } else if (uiIn?.activeChallengeId === null) {
+    activeChallengeId = null;
+  } else if (uiIn?.activeChallengeId !== undefined) {
+    warnings.push('ui.activeChallengeId was invalid and was dropped.');
+  }
+
+  let activeSectorModifiers: SectorModifier[] | undefined;
+  if (uiIn?.activeSectorModifiers !== undefined) {
+    if (Array.isArray(uiIn.activeSectorModifiers)) {
+      const valid = uiIn.activeSectorModifiers.filter(isValidSectorModifier) as SectorModifier[];
+      if (valid.length !== uiIn.activeSectorModifiers.length) {
+        warnings.push('One or more invalid entries in ui.activeSectorModifiers were dropped.');
+      }
+      activeSectorModifiers = valid;
+    } else {
+      warnings.push('ui.activeSectorModifiers was not an array and was dropped.');
+    }
+  }
+
   const upgradesOut: Record<string, number> = {};
   const upgradesIn = uiIn?.upgrades;
   if (upgradesIn !== undefined && !isRecord(upgradesIn)) {
@@ -177,6 +200,8 @@ export const migrateSave = (input: unknown): MigrateResult => {
       customMapSeed,
       customMapLayout,
       runSeed,
+      ...(activeChallengeId !== undefined && { activeChallengeId }),
+      ...(activeSectorModifiers !== undefined && { activeSectorModifiers }),
       money,
       lives,
       totalEarned,

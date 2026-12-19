@@ -26,6 +26,8 @@ export const buildRuntimeFromCheckpoint = (
     customMapLayout:
       save.ui.customMapLayout ?? (save.ui.currentMapIndex < 0 ? MAP_LAYOUTS[0] : null),
     runSeed: save.ui.runSeed ?? save.ui.customMapSeed ?? DEFAULT_RUN_SEED,
+    activeChallengeId: save.ui.activeChallengeId ?? null,
+    activeSectorModifiers: save.ui.activeSectorModifiers ? [...save.ui.activeSectorModifiers] : [],
     money: save.ui.money,
     lives: save.ui.lives,
     wave: save.checkpoint.waveToStart,

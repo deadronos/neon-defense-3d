@@ -2,11 +2,13 @@ import { EnemyTypeName, UpgradeType } from '../../types';
 import type {
   BreachAlert,
   GraphicsQuality,
+  TileModifierEntry,
   TowerType,
   UpgradeLevels,
   WaveIncomeBanner,
   WaveIncomeBreakdown,
 } from '../../types';
+import type { SectorModifier } from '../maps/challenges';
 import {
   createInitialMetaProgression,
   getMetaBonuses,
@@ -71,8 +73,14 @@ export interface UiState {
   roguePhaseCompleted: boolean;
   customMapSeed: string | null;
   customMapLayout: number[][] | null;
+  customMapModifiers?: TileModifierEntry[] | null;
+  customMapThemeId?: string | null;
   /** Seed for the deterministic run-scoped engine RNG; persisted in checkpoints. */
   runSeed: string;
+  /** Active daily challenge or selected sector ID, if any. */
+  activeChallengeId?: string | null;
+  /** Active sector-wide modifiers for the current run, if any. */
+  activeSectorModifiers?: SectorModifier[];
 }
 
 export type UiAction =
@@ -96,8 +104,29 @@ export type UiAction =
   | { type: 'setGameMode'; mode: 'CLASSIC' | 'ROGUELITE' }
   | { type: 'startRogueliteRun'; seed: string }
   | { type: 'nextRoguePhase'; seed: string; layout: number[][] | null }
-  | { type: 'setCustomMapLayout'; layout: number[][] }
-  | { type: 'startCustomMap'; layout: number[][]; seed?: string };
+  | {
+      type: 'setCustomMapLayout';
+      layout: number[][];
+      modifiers?: TileModifierEntry[] | null;
+      themeId?: string | null;
+    }
+  | {
+      type: 'startCustomMap';
+      layout: number[][];
+      seed?: string;
+      modifiers?: TileModifierEntry[] | null;
+      themeId?: string | null;
+    }
+  | {
+      type: 'startChallenge';
+      challengeId: string;
+      seed: string;
+      layout: number[][];
+      modifiers: readonly SectorModifier[];
+      tileModifiers?: TileModifierEntry[] | null;
+      themeId?: string | null;
+      mapIndex?: number;
+    };
 
 export const createInitialUiState = (): UiState => ({
   money: 150,
@@ -127,7 +156,11 @@ export const createInitialUiState = (): UiState => ({
   roguePhaseCompleted: false,
   customMapSeed: null,
   customMapLayout: null,
+  customMapModifiers: null,
+  customMapThemeId: null,
   runSeed: DEFAULT_RUN_SEED,
+  activeChallengeId: null,
+  activeSectorModifiers: [],
 });
 
 const formatLivesLabel = (amount: number): string => (amount === 1 ? '1 LIFE' : `${amount} LIVES`);
@@ -365,6 +398,10 @@ const resetRunFields = (state: UiState, runSeed: string) => ({
   lastWaveIncome: null,
   waveIncomeBanner: null,
   runSeed,
+  activeChallengeId: null,
+  activeSectorModifiers: [],
+  customMapModifiers: null,
+  customMapThemeId: null,
 });
 
 // eslint-disable-next-line complexity
@@ -485,7 +522,13 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
         gameStatus: 'playing',
       };
     case 'setCustomMapLayout':
-      return { ...state, customMapLayout: action.layout };
+      return {
+        ...state,
+        customMapLayout: action.layout,
+        customMapModifiers:
+          action.modifiers !== undefined ? action.modifiers : state.customMapModifiers,
+        customMapThemeId: action.themeId !== undefined ? action.themeId : state.customMapThemeId,
+      };
     case 'startCustomMap':
       return {
         ...state,
@@ -495,9 +538,30 @@ export const uiReducer = (state: UiState, action: UiAction): UiState => {
         roguePhaseCompleted: false,
         customMapSeed: null,
         customMapLayout: action.layout.map((row) => [...row]),
+        customMapModifiers: action.modifiers ? action.modifiers.map((mod) => ({ ...mod })) : null,
+        customMapThemeId: action.themeId ?? null,
         sessionNonce: state.sessionNonce + 1,
         gameStatus: 'playing',
         currentMapIndex: -1,
+      };
+    case 'startChallenge':
+      return {
+        ...state,
+        ...resetRunFields(state, action.seed),
+        gameMode: 'CLASSIC',
+        roguePhase: 1,
+        roguePhaseCompleted: false,
+        customMapSeed: action.seed,
+        customMapLayout: action.layout.map((row) => [...row]),
+        customMapModifiers: action.tileModifiers
+          ? action.tileModifiers.map((mod) => ({ ...mod }))
+          : null,
+        customMapThemeId: action.themeId ?? null,
+        activeChallengeId: action.challengeId,
+        activeSectorModifiers: [...action.modifiers],
+        sessionNonce: state.sessionNonce + 1,
+        gameStatus: 'playing',
+        currentMapIndex: action.mapIndex ?? -1,
       };
     default:
       return state;

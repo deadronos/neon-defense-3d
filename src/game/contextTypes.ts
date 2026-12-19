@@ -15,6 +15,8 @@ import type {
   WaveState,
 } from '../types';
 
+import type { SectorModifier } from './maps/challenges';
+import type { TileModifierEntry } from './maps/mapDefinition';
 import type { MetaUpgradeId, MetaUpgradeLevels } from './metaProgression';
 import type { SaveV1 } from './persistence';
 import type { RenderState } from './renderStateUtils';
@@ -55,7 +57,19 @@ export interface GameContextProps {
   startRogueliteRun: (seed: string) => void;
   nextRoguePhase: (seed: string, layout?: number[][]) => void;
   setCustomMapLayout: (layout: number[][]) => void;
-  startCustomMap: (layout: number[][]) => void;
+  startCustomMap: (
+    layout: number[][],
+    options?: { modifiers?: TileModifierEntry[]; themeId?: string },
+  ) => void;
+  startChallenge?: (params: {
+    challengeId: string;
+    seed: string;
+    layout: number[][];
+    modifiers: readonly SectorModifier[];
+    tileModifiers?: readonly TileModifierEntry[];
+    themeId?: string;
+    mapIndex?: number;
+  }) => void;
   gameSpeed: number;
   setGameSpeed: (speed: number) => void;
   renderStateRef: MutableRefObject<RenderState>;
@@ -84,6 +98,7 @@ export interface WorldContextProps {
   metaUpgrades?: MetaUpgradeLevels;
   mapGrid: TileType[][];
   currentMapIndex: number;
+  tileModifiers?: readonly TileModifierEntry[];
   placeTower: (x: number, z: number, type: TowerType) => void;
   isValidPlacement: (x: number, z: number) => boolean;
   selectedTower: TowerType | null;

@@ -4,18 +4,39 @@ import { createInitialEngineState } from './engine/state';
 import type { EngineState } from './engine/types';
 import { uiReducer } from './engine/uiReducer';
 import type { UiState } from './engine/uiReducer';
+import { CLASSIC_MAPS, createMapDefinitionFromLayout } from './maps/mapDefinition';
+import type { MapDefinition } from './maps/mapDefinition';
 import { MAP_LAYOUTS, TILE_SIZE } from './maps/mapLayouts';
 import { generatePath } from './maps/pathfinding';
 import { syncRenderState } from './renderStateUtils';
 import type { RenderState } from './renderStateUtils';
 import { calculateTowerRefundValue } from './utils';
 
-type MapViewState = Pick<UiState, 'currentMapIndex' | 'customMapLayout'>;
+type MapViewState = Pick<
+  UiState,
+  'currentMapIndex' | 'customMapLayout' | 'customMapModifiers' | 'customMapThemeId'
+>;
 
 export const resolveMapLayout = (ui: MapViewState): number[][] =>
   ui.currentMapIndex < 0
     ? (ui.customMapLayout ?? MAP_LAYOUTS[0])
     : MAP_LAYOUTS[ui.currentMapIndex % MAP_LAYOUTS.length];
+
+export const resolveActiveMap = (ui: MapViewState): MapDefinition => {
+  if (ui.currentMapIndex < 0) {
+    if (ui.customMapLayout) {
+      return createMapDefinitionFromLayout({
+        id: 'custom',
+        name: 'Custom Sector',
+        layout: ui.customMapLayout,
+        modifiers: ui.customMapModifiers ?? undefined,
+        themeId: ui.customMapThemeId ?? undefined,
+      });
+    }
+    return CLASSIC_MAPS[0];
+  }
+  return CLASSIC_MAPS[ui.currentMapIndex % CLASSIC_MAPS.length];
+};
 
 export const syncRenderStateFromLayout = (
   engine: EngineState,

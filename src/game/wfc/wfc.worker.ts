@@ -1,4 +1,11 @@
 import { generateProceduralMap } from './generateMap';
+import type { GenerateMapOptions, MapTopology } from './generateMap';
+
+export interface WFCGenerateOptions {
+  topology?: MapTopology;
+  includeModifiers?: boolean;
+  themeId?: string;
+}
 
 // Worker types
 export type GenerateMapMessage = {
@@ -7,6 +14,7 @@ export type GenerateMapMessage = {
   seed: string;
   width: number;
   height: number;
+  options?: WFCGenerateOptions;
 };
 
 export type MapGeneratedMessage = {
@@ -17,10 +25,21 @@ export type MapGeneratedMessage = {
 };
 
 self.onmessage = ({ data }: MessageEvent<GenerateMapMessage>) => {
-  const { requestId, seed, width, height } = data;
+  const { requestId, seed, width, height, options } = data;
 
   try {
-    const map = generateProceduralMap(seed, width, height);
+    let map: number[][];
+    if (options) {
+      const genOptions: GenerateMapOptions = {
+        seed,
+        width,
+        height,
+        ...options,
+      };
+      map = generateProceduralMap(genOptions);
+    } else {
+      map = generateProceduralMap(seed, width, height);
+    }
     const response: MapGeneratedMessage = {
       type: 'MAP_GENERATED',
       map,

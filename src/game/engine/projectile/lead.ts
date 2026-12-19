@@ -1,5 +1,6 @@
 import { lerp } from '../../../utils/math';
 import { DASH_SPEED_MULTIPLIER, FROZEN_SPEED_MULTIPLIER } from '../enemy';
+import { resolveEnemyRoute } from '../selectors';
 import type { EngineEnemy, EngineVector2, EngineVector3 } from '../types';
 
 const MAX_LEAD_SEGMENTS = 32;
@@ -103,11 +104,13 @@ export const computeBallisticImpactPosition = (params: {
   enemyPos: EngineVector3;
   projectileSpeed: number;
   pathWaypoints: readonly EngineVector2[];
+  routes?: readonly (readonly EngineVector2[])[];
   tileSize: number;
 }): EngineVector3 => {
-  const { origin, enemy, enemyPos, projectileSpeed, pathWaypoints, tileSize } = params;
+  const { origin, enemy, enemyPos, projectileSpeed, pathWaypoints, routes, tileSize } = params;
+  const activePath = resolveEnemyRoute(enemy, pathWaypoints, routes);
   const enemySpeed = getEnemyEffectiveSpeed(enemy);
-  if (enemySpeed <= 0 || projectileSpeed <= 0 || pathWaypoints.length < 2) {
+  if (enemySpeed <= 0 || projectileSpeed <= 0 || activePath.length < 2) {
     return [enemyPos[0], enemyPos[1], enemyPos[2]];
   }
 
@@ -120,7 +123,7 @@ export const computeBallisticImpactPosition = (params: {
     );
     const travelTime = dist / projectileSpeed;
     predicted = advancePositionAlongPath(
-      pathWaypoints,
+      activePath,
       tileSize,
       enemy.pathIndex,
       enemy.progress,
