@@ -215,3 +215,40 @@ export const validateTileModifiers = (
 
   return { ok: errors.length === 0, errors };
 };
+
+/**
+ * Returns only tile modifiers that are in-bounds, valid, non-duplicate, and compatible
+ * with the underlying tile type (buildable modifiers on Grass, hazards on Path).
+ */
+export const filterCompatibleTileModifiers = (
+  modifiers: readonly TileModifierEntry[] | undefined,
+  layout: readonly (readonly number[])[],
+): TileModifierEntry[] => {
+  if (!modifiers || modifiers.length === 0) return [];
+
+  const height = layout.length;
+  const width = layout[0]?.length ?? 0;
+  const seen = new Set<string>();
+  const compatible: TileModifierEntry[] = [];
+
+  for (let i = 0; i < modifiers.length; i += 1) {
+    const entry = modifiers[i];
+    if (!Number.isInteger(entry.x) || !Number.isInteger(entry.z)) continue;
+    if (entry.x < 0 || entry.x >= width || entry.z < 0 || entry.z >= height) continue;
+    if (!isTileModifierType(entry.type)) continue;
+    if (entry.value !== undefined && (!Number.isFinite(entry.value) || entry.value <= 0)) continue;
+
+    const key = gridKey(entry.x, entry.z);
+    if (seen.has(key)) continue;
+
+    const tile = layout[entry.z]?.[entry.x];
+    const config = TILE_MODIFIER_CONFIGS[entry.type];
+    const isCompatible = config.buildable ? tile === TileType.Grass : tile === TileType.Path;
+    if (!isCompatible) continue;
+
+    seen.add(key);
+    compatible.push(entry);
+  }
+
+  return compatible;
+};
